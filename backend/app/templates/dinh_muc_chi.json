@@ -1,0 +1,71 @@
+{
+  "template_origin": "SYNTHETIC_DEV",
+  "schema_version": "1.0.0",
+  "currency": "VND",
+  "disclaimer": "Du lieu dinh muc chi gia lap phuc vu phat trien va kiem thu (SYNTHETIC_DEV). Khong phai quy che chi tieu noi bo chinh thuc cua truong.",
+  "rules": [
+    {
+      "rule_id": "SYN_DM_01",
+      "category": "Hội trường & Âm thanh ánh sáng",
+      "unit": "buổi",
+      "max_unit_price_vnd": 8000000,
+      "max_ratio_percent": 35.0,
+      "citation_ref": "SYNTHETIC_DEV: Quy chế chi tiêu giả lập v1.0 - Mục 1.1 (Hội trường)",
+      "keywords": ["hội trường", "âm thanh", "ánh sáng", "venue", "hall", "av"]
+    },
+    {
+      "rule_id": "SYN_DM_02",
+      "category": "Thù lao báo cáo viên / Diễn giả",
+      "unit": "buổi",
+      "max_unit_price_vnd": 3000000,
+      "max_ratio_percent": 30.0,
+      "citation_ref": "SYNTHETIC_DEV: Quy chế chi tiêu giả lập v1.0 - Mục 1.2 (Báo cáo viên)",
+      "keywords": ["báo cáo viên", "diễn giả", "keynote", "speaker", "thù lao"]
+    },
+    {
+      "rule_id": "SYN_DM_03",
+      "category": "Tài liệu, Kỷ yếu & In ấn",
+      "unit": "bộ",
+      "max_unit_price_vnd": 80000,
+      "max_ratio_percent": 25.0,
+      "citation_ref": "SYNTHETIC_DEV: Quy chế chi tiêu giả lập v1.0 - Mục 1.3 (In ấn)",
+      "keywords": ["tài liệu", "kỷ yếu", "in ấn", "proceedings", "printing"]
+    },
+    {
+      "rule_id": "SYN_DM_04",
+      "category": "Giải khát giữa giờ (Tea-break)",
+      "unit": "suất",
+      "max_unit_price_vnd": 50000,
+      "max_ratio_percent": 20.0,
+      "citation_ref": "SYNTHETIC_DEV: Quy chế chi tiêu giả lập v1.0 - Mục 1.4 (Giải khát)",
+      "keywords": ["giải khát", "tea-break", "teabreak", "nước uống", "refreshment"]
+    },
+    {
+      "rule_id": "SYN_DM_05",
+      "category": "Thiết kế, Backdrop & Truyền thông",
+      "unit": "gói",
+      "max_unit_price_vnd": 5000000,
+      "max_ratio_percent": 20.0,
+      "citation_ref": "SYNTHETIC_DEV: Quy chế chi tiêu giả lập v1.0 - Mục 1.5 (Truyền thông)",
+      "keywords": ["backdrop", "poster", "thiết kế", "truyền thông", "banner", "media"]
+    },
+    {
+      "rule_id": "SYN_DM_06",
+      "category": "Văn phòng phẩm & Hậu cần tổ chức",
+      "unit": "gói",
+      "max_unit_price_vnd": 3000000,
+      "max_ratio_percent": 15.0,
+      "citation_ref": "SYNTHETIC_DEV: Quy chế chi tiêu giả lập v1.0 - Mục 1.6 (Hậu cần)",
+      "keywords": ["văn phòng phẩm", "hậu cần", "thẻ đeo", "logistics", "stationery"]
+    },
+    {
+      "rule_id": "SYN_DM_07",
+      "category": "Khen thưởng & Giấy chứng nhận",
+      "unit": "suất",
+      "max_unit_price_vnd": 1000000,
+      "max_ratio_percent": 25.0,
+      "citation_ref": "SYNTHETIC_DEV: Quy chế chi tiêu giả lập v1.0 - Mục 1.7 (Khen thưởng)",
+      "keywords": ["khen thưởng", "giải thưởng", "chứng nhận", "award", "certificate"]
+    }
+  ]
+}

@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="{{ language | default('vi') }}">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width={{ width | default(1080) }}, initial-scale=1.0" />
+  <meta name="template-origin" content="SYNTHETIC_DEV" />
+  <meta name="brief-hash" content="{{ brief_hash | default('') }}" />
+  <title>{{ event_name }}</title>
+  <style>
+    :root {
+      --primary: {{ brand_primary | default('#003366') }};
+      --accent: {{ brand_accent | default('#F2A900') }};
+      --surface: rgba(7, 22, 43, 0.84);
+      --card-bg: rgba(255, 255, 255, 0.10);
+      --text-light: #FFFFFF;
+      --text-muted: #DCE7F5;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: {{ width | default(1080) }}px;
+      height: {{ height | default(1350) }}px;
+      overflow: hidden;
+      font-family: "Segoe UI", "Roboto", "Noto Sans", "DejaVu Sans", Arial, sans-serif;
+      color: var(--text-light);
+      background: #08182E;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .poster-canvas {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 64px 68px;
+      background:
+        radial-gradient(circle at 85% 15%, rgba(242, 169, 0, 0.30), transparent 45%),
+        radial-gradient(circle at 12% 85%, rgba(37, 99, 235, 0.32), transparent 50%),
+        linear-gradient(145deg, var(--primary) 0%, #071931 58%, #040D1B 100%);
+    }
+
+    /* Separate background image slot (no text baked into image) */
+    .bg-image-slot {
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+      overflow: hidden;
+    }
+
+    .bg-image-slot img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      opacity: 0.32;
+      filter: saturate(1.1);
+    }
+
+    .bg-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      background: linear-gradient(
+        180deg,
+        rgba(4, 16, 36, 0.78) 0%,
+        rgba(4, 16, 36, 0.58) 48%,
+        rgba(4, 16, 36, 0.90) 100%
+      );
+    }
+
+    .content-layer {
+      position: relative;
+      z-index: 2;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .header-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 2px solid rgba(255, 255, 255, 0.18);
+      padding-bottom: 24px;
+    }
+
+    .org-badge {
+      display: inline-flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .org-label {
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 2.4px;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+
+    .org-name {
+      font-size: 26px;
+      font-weight: 700;
+      color: var(--text-light);
+    }
+
+    .origin-pill {
+      padding: 10px 18px;
+      border-radius: 999px;
+      border: 1.5px solid rgba(242, 169, 0, 0.75);
+      background: rgba(242, 169, 0, 0.14);
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      color: var(--accent);
+      text-transform: uppercase;
+    }
+
+    .hero-section {
+      margin-top: 36px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .kicker {
+      display: inline-block;
+      align-self: flex-start;
+      padding: 10px 20px;
+      border-radius: 8px;
+      background: var(--accent);
+      color: #08182E;
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: 1.2px;
+      text-transform: uppercase;
+    }
+
+    .event-title {
+      font-size: 56px;
+      line-height: 1.18;
+      font-weight: 800;
+      color: var(--text-light);
+      text-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+    }
+
+    .event-subtitle {
+      font-size: 24px;
+      line-height: 1.48;
+      color: var(--text-muted);
+      max-width: 92%;
+    }
+
+    .highlights-card {
+      margin-top: 28px;
+      padding: 28px 32px;
+      border-radius: 18px;
+      background: var(--card-bg);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      backdrop-filter: blur(8px);
+    }
+
+    .highlights-title {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 16px;
+    }
+
+    .highlights-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .highlights-list li {
+      font-size: 22px;
+      line-height: 1.4;
+      color: var(--text-light);
+      padding-left: 26px;
+      position: relative;
+    }
+
+    .highlights-list li::before {
+      content: "▸";
+      position: absolute;
+      left: 0;
+      color: var(--accent);
+      font-weight: 800;
+    }
+
+    .info-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 20px;
+      margin-top: 28px;
+    }
+
+    .info-box {
+      position: relative;
+      overflow: hidden;
+      padding: 22px 26px 22px 30px;
+      border-radius: 16px;
+      background: var(--surface);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+    }
+
+    .info-box::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      bottom: 0;
+      width: 5px;
+      background: var(--accent);
+    }
+
+    .info-box.full-width {
+      grid-column: span 2;
+    }
+
+    .info-label {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 1.4px;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 8px;
+    }
+
+    .info-value {
+      font-size: 24px;
+      font-weight: 700;
+      color: var(--text-light);
+      line-height: 1.35;
+    }
+
+    .footer-bar {
+      margin-top: 28px;
+      padding-top: 22px;
+      border-top: 2px solid rgba(255, 255, 255, 0.16);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 18px;
+      color: var(--text-muted);
+    }
+
+    .footer-cta {
+      font-weight: 700;
+      color: var(--accent);
+    }
+  </style>
+</head>
+<body>
+  <main class="poster-canvas" data-template-origin="SYNTHETIC_DEV">
+    <div class="bg-image-slot">
+      {% if background_image_url %}
+      <img src="{{ background_image_url }}" alt="Event background artwork" />
+      {% endif %}
+    </div>
+    <div class="bg-overlay"></div>
+
+    <div class="content-layer">
+      <header class="header-bar">
+        <div class="org-badge">
+          <span class="org-label">SỰ KIỆN HỌC THUẬT &amp; NCKH</span>
+          <span class="org-name" data-field="organization_unit">{{ organization_unit }}</span>
+        </div>
+        <div class="origin-pill">{{ tag_label | default('HỘI THẢO KHOA HỌC') }}</div>
+      </header>
+
+      <section class="hero-section">
+        <span class="kicker">{{ kicker | default('THÔNG BÁO SỰ KIỆN') }}</span>
+        <h1 class="event-title" data-field="event_name">{{ event_name }}</h1>
+        {% if subtitle %}
+        <p class="event-subtitle">{{ subtitle }}</p>
+        {% endif %}
+
+        {% if highlights %}
+        <div class="highlights-card">
+          <div class="highlights-title">Nội dung trọng tâm</div>
+          <ul class="highlights-list">
+            {% for point in highlights %}
+            <li>{{ point }}</li>
+            {% endfor %}
+          </ul>
+        </div>
+        {% endif %}
+      </section>
+
+      <section>
+        <div class="info-grid">
+          <div class="info-box">
+            <div class="info-label">Ngày tổ chức</div>
+            <div class="info-value" data-field="event_date">{{ event_date }}</div>
+          </div>
+          <div class="info-box">
+            <div class="info-label">Thời gian</div>
+            <div class="info-value" data-field="event_time">{{ event_time }}</div>
+          </div>
+          <div class="info-box full-width">
+            <div class="info-label">Địa điểm</div>
+            <div class="info-value" data-field="location">{{ location }}</div>
+          </div>
+        </div>
+
+        <footer class="footer-bar">
+          <span>{{ footer_note | default(organization_unit) }}</span>
+          <span class="footer-cta">{{ attendee_label | default('Trân trọng kính mời!') }}</span>
+        </footer>
+      </section>
+    </div>
+  </main>
+
+  <script id="poster-metadata" type="application/json">{{ metadata_json | safe }}</script>
+</body>
+</html>
