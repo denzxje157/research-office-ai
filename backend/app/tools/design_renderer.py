@@ -141,17 +141,19 @@ async def render_poster_assets(
         try:
             page = await browser.new_page(
                 viewport={"width": opts.width, "height": opts.height},
-                device_scale_factor=1,
+                device_scale_factor=2,
             )
             await page.set_content(html, wait_until="load")
             await page.evaluate("() => document.fonts.ready")
             await page.screenshot(path=str(png_path), full_page=False)
             if pdf_path is not None:
+                await page.emulate_media(media="print")
                 await page.pdf(
                     path=str(pdf_path),
                     width=f"{opts.width}px",
                     height=f"{opts.height}px",
                     print_background=True,
+                    margin={"top": "0px", "right": "0px", "bottom": "0px", "left": "0px"},
                 )
         finally:
             await browser.close()

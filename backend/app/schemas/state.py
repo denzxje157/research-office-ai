@@ -23,12 +23,14 @@ def merge_artifacts(
     }
     for agent, incoming in right.items():
         existing = merged.setdefault(agent, [])
-        seen_keys = {(item.artifact_id, item.version) for item in existing}
+        key_to_idx = {(item.artifact_id, item.version): idx for idx, item in enumerate(existing)}
         for item in incoming:
             key = (item.artifact_id, item.version)
-            if key not in seen_keys:
+            if key not in key_to_idx:
+                key_to_idx[key] = len(existing)
                 existing.append(item)
-                seen_keys.add(key)
+            elif item.approved and not existing[key_to_idx[key]].approved:
+                existing[key_to_idx[key]] = item
     return merged
 
 
