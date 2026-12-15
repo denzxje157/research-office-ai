@@ -9,7 +9,7 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.llm_client import LiteLLMClient, RunBudgetTracker
-from app.departments.base import make_telemetry_event, parse_llm_json
+from app.departments.base import make_telemetry_event
 from app.schemas.artifact import DepartmentArtifact
 from app.schemas.common import AgentId, ModelRole, RoomId, RoomStatus
 from app.schemas.review import ReviewIssue, ReviewReport, ReviewSeverity
@@ -51,6 +51,7 @@ class ReviewerRunResult(BaseModel):
     report: ReviewReport
     telemetry_events: list[TelemetryEvent] = Field(default_factory=list)
     cost_usd: float = Field(default=0.0, ge=0.0)
+    tier2_skipped_agents: list[str] = Field(default_factory=list)
 
 
 def collect_latest_artifacts(
@@ -110,7 +111,7 @@ class ReviewerAgent:
         # Business rule for parallel Document + Finance:
         # approved_budget_cap (EventBrief.budget_vnd in Plan) vs detailed_budget_total (Excel):
         # detailed_budget_total <= approved_budget_cap is VALID.
-        tier1_critical_count = 0
+        tier1_failed_agents: set[str] = set()
         if state.experiment_config.enable_python_validator:
             tier1_report = self._validator.validate_artifacts(
                 run_id=state.run_id,
@@ -119,11 +120,19 @@ class ReviewerAgent:
                 round_index=round_index,
             )
             all_issues.extend(tier1_report.issues)
-            tier1_critical_count = len(tier1_report.critical_issues)
+            tier1_failed_agents = {
+                iss.target_agent.value for iss in tier1_report.critical_issues
+            }
 
-        # --- TIER 2: LLM Structured Rubric Judge ---
-        # Only runs when enabled AND Tier 1 found 0 CRITICAL math/date/norm defects (saves tokens).
-        if state.experiment_config.enable_reviewer and tier1_critical_count == 0:
+        tier2_skipped_agents = sorted(tier1_failed_agents)
+        tier2_candidates = [
+            a for a in latest_artifacts if a.producer_agent.value not in tier1_failed_agents
+        ]
+
+        # --- TIER 2: LLM Structured Rubric Judge (per-agent short-circuit) ---
+        # Agents that failed Tier 1 skip Tier 2 individually; agents that passed Tier 1
+        # still undergo Tier 2 semantic review in the same round.
+        if state.experiment_config.enable_reviewer and tier2_candidates:
             artifact_summaries = [
                 {
                     "artifact_id": a.artifact_id,
@@ -133,7 +142,7 @@ class ReviewerAgent:
                     "version": a.version,
                     "metadata": a.metadata,
                 }
-                for a in latest_artifacts
+                for a in tier2_candidates
             ]
 
             messages = [
@@ -165,9 +174,10 @@ class ReviewerAgent:
                 },
             ]
 
-            llm_res = await llm_client.acomplete(
+            rubric, llm_res = await llm_client.complete_structured(
                 role=ModelRole.FAST,
                 messages=messages,
+                response_model=LLMRubricResponse,
                 budget_tracker=budget_tracker,
                 temperature=state.experiment_config.temperature,
                 seed=state.experiment_config.seed,
@@ -187,11 +197,13 @@ class ReviewerAgent:
                     output_tokens=llm_res.output_tokens,
                     latency_ms=llm_res.latency_ms,
                     estimated_cost_usd=llm_res.cost_usd,
+                    metadata={"tier2_skipped_agents": tier2_skipped_agents},
                 )
             )
 
-            rubric = parse_llm_json(llm_res.content, LLMRubricResponse)
             for item in rubric.issues:
+                if item.target_agent.value in tier1_failed_agents:
+                    continue
                 instruction = item.instruction
                 if item.severity == "CRITICAL" and (not instruction or not instruction.strip()):
                     instruction = f"Fix {item.field} to satisfy {item.rule_code}: {item.message}"
@@ -226,6 +238,7 @@ class ReviewerAgent:
             status=status,
             issues=all_issues,
             checked_artifacts=checked_ids,
+            tier2_skipped_agents=tier2_skipped_agents,
             summary=summary,
         )
 
@@ -241,6 +254,7 @@ class ReviewerAgent:
                     "status": report.status,
                     "critical_count": crit_count,
                     "minor_count": minor_count,
+                    "tier2_skipped_agents": tier2_skipped_agents,
                 },
             )
         )
@@ -249,4 +263,5 @@ class ReviewerAgent:
             report=report,
             telemetry_events=events,
             cost_usd=total_cost,
+            tier2_skipped_agents=tier2_skipped_agents,
         )

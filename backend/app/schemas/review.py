@@ -63,6 +63,10 @@ class ReviewReport(BaseModel):
     status: ReviewStatus
     issues: list[ReviewIssue] = Field(default_factory=list)
     checked_artifacts: list[str] = Field(default_factory=list)
+    tier2_skipped_agents: list[str] = Field(
+        default_factory=list,
+        description="Agents skipped from Tier 2 LLM review after failing Tier 1 check.",
+    )
     summary: str = ""
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 

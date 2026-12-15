@@ -1,17 +1,21 @@
 """Vendor-agnostic LiteLLM wrapper with per-run concurrency-safe budget tracking."""
 
 import asyncio
+import json
+import re
 import time
 from collections.abc import Awaitable, Callable
 from typing import Any
 
 import litellm
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.core.config import Settings
 from app.schemas.common import ModelRole
 
 _LOCAL_MODEL_PREFIXES = ("ollama/", "ollama_chat/", "vllm/", "hosted_vllm/")
+_JSON_FENCE_RE = re.compile(r"^```(?:json)?\s*|\s*```$", flags=re.IGNORECASE)
+_THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", flags=re.DOTALL | re.IGNORECASE)
 
 AsyncCompletionFn = Callable[..., Awaitable[Any]]
 CostCalculatorFn = Callable[[Any], float]
@@ -177,6 +181,22 @@ def _extract_usage_tokens(response: Any) -> tuple[int, int, int]:
     return input_tokens, output_tokens, total_tokens
 
 
+def _is_retryable_llm_error(exc: Exception) -> bool:
+    """Return True for HTTP 429 rate limits and transient network/service errors."""
+    retryable_types = (
+        litellm.RateLimitError,
+        litellm.APIConnectionError,
+        litellm.ServiceUnavailableError,
+        litellm.Timeout,
+        ConnectionError,
+        TimeoutError,
+    )
+    if isinstance(exc, retryable_types):
+        return True
+    status_code = getattr(exc, "status_code", None)
+    return status_code in {429, 502, 503, 504}
+
+
 class LiteLLMClient:
     """Stateless LiteLLM wrapper delegating budget accounting to per-run trackers."""
 
@@ -242,8 +262,20 @@ class LiteLLMClient:
         if extra_kwargs:
             call_kwargs.update(extra_kwargs)
 
+        max_retries = self.settings.llm_max_rate_limit_retries
+        base_delay = self.settings.llm_retry_base_delay_seconds
         started_at = time.perf_counter()
-        response = await self._acompletion(**call_kwargs)
+        response: Any = None
+        for attempt in range(max_retries + 1):
+            try:
+                response = await self._acompletion(**call_kwargs)
+                break
+            except Exception as exc:
+                if not _is_retryable_llm_error(exc) or attempt >= max_retries:
+                    raise
+                delay = base_delay * (2**attempt)
+                if delay > 0.0:
+                    await asyncio.sleep(delay)
         latency_ms = round((time.perf_counter() - started_at) * 1000.0, 3)
 
         input_tokens, output_tokens, total_tokens = _extract_usage_tokens(response)
@@ -268,6 +300,95 @@ class LiteLLMClient:
             latency_ms=latency_ms,
             is_local_model=local_model,
         )
+
+    async def complete_structured[TModel: BaseModel](
+        self,
+        *,
+        role: ModelRole,
+        messages: list[dict[str, Any]],
+        response_model: type[TModel],
+        budget_tracker: RunBudgetTracker,
+        model_override: str | None = None,
+        temperature: float | None = None,
+        seed: int | None = None,
+        max_tokens: int | None = None,
+        max_format_retries: int = 2,
+        extra_kwargs: dict[str, Any] | None = None,
+    ) -> tuple[TModel, LLMCallResult]:
+        """Call LLM and validate JSON into response_model with up to 2 self-correction retries."""
+        conversation = [dict(m) for m in messages]
+        total_in = 0
+        total_out = 0
+        total_tok = 0
+        total_cost = 0.0
+        total_latency = 0.0
+        last_error: Exception | None = None
+
+        resolved_model = self.resolve_model_for_role(role, model_override=model_override)
+        merged_extra = dict(extra_kwargs or {})
+        effective_response_format: Any | None = None
+        if _is_ollama_model(resolved_model):
+            merged_extra.setdefault("think", False)
+            effective_response_format = {"type": "json_object"}
+
+        for attempt in range(max_format_retries + 1):
+            result = await self.acomplete(
+                role=role,
+                messages=conversation,
+                budget_tracker=budget_tracker,
+                model_override=model_override,
+                temperature=temperature,
+                seed=seed,
+                max_tokens=max_tokens,
+                response_format=effective_response_format,
+                extra_kwargs=merged_extra or None,
+            )
+            total_in += result.input_tokens
+            total_out += result.output_tokens
+            total_tok += result.total_tokens
+            total_cost += result.cost_usd
+            total_latency += result.latency_ms
+
+            no_think = _THINK_BLOCK_RE.sub("", result.content).strip()
+            cleaned = _JSON_FENCE_RE.sub("", no_think).strip()
+            try:
+                parsed_raw = json.loads(cleaned)
+                validated = response_model.model_validate(parsed_raw)
+                aggregated = LLMCallResult(
+                    content=result.content,
+                    role=result.role,
+                    requested_model=result.requested_model,
+                    resolved_model=result.resolved_model,
+                    input_tokens=total_in,
+                    output_tokens=total_out,
+                    total_tokens=total_tok,
+                    cost_usd=round(total_cost, 10),
+                    latency_ms=round(total_latency, 3),
+                    is_local_model=result.is_local_model,
+                )
+                return validated, aggregated
+            except (json.JSONDecodeError, ValidationError) as exc:
+                last_error = exc
+                if attempt >= max_format_retries:
+                    break
+                err_summary = str(exc)[:600]
+                conversation.append({"role": "assistant", "content": result.content})
+                conversation.append(
+                    {
+                        "role": "user",
+                        "content": (
+                            "Your previous output failed JSON/Pydantic validation:\n"
+                            f"{err_summary}\n"
+                            "Return ONLY a corrected, strictly valid JSON object matching "
+                            f"schema '{response_model.__name__}' with no markdown or prose."
+                        ),
+                    }
+                )
+
+        raise ValueError(
+            f"Structured output failed validation for '{response_model.__name__}' "
+            f"after {max_format_retries + 1} attempts: {last_error}"
+        ) from last_error
 
     def _safe_calculate_cost(self, response: Any, *, is_local: bool) -> float:
         """Return 0.0 safely for local models or when pricing metadata is unavailable."""

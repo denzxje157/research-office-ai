@@ -30,12 +30,20 @@ class Settings(BaseSettings):
     llm_temperature: float = Field(default=0.2, ge=0.0, le=2.0)
     llm_seed: int = Field(default=42)
     llm_timeout_seconds: int = Field(default=60, gt=0)
+    llm_max_rate_limit_retries: int = Field(default=3, ge=0, le=10)
+    llm_retry_base_delay_seconds: float = Field(default=1.0, ge=0.0)
     experiment_mode: ExperimentMode = Field(default=ExperimentMode.E_MULTI_FULL)
 
-    # --- Database ---
+    # --- Database & CORS ---
     database_url: str = Field(
         default="postgresql+asyncpg://researchoffice:dev_change_me_only@localhost:5432/researchoffice_db"
     )
+    cors_origins: str = Field(default="http://localhost:3000")
+
+    @property
+    def cors_origins_list(self) -> list[str]:
+        """Parse comma-separated CORS_ORIGINS into a clean list of allowed origins."""
+        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
 
     def get_model_for_role(self, role: ModelRole) -> str:
         """Resolve configured LiteLLM model identifier for a logical role."""

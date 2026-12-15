@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 from pathlib import Path
 from typing import Any
@@ -147,14 +148,34 @@ async def render_poster_assets(
             await page.evaluate("() => document.fonts.ready")
             await page.screenshot(path=str(png_path), full_page=False)
             if pdf_path is not None:
-                await page.emulate_media(media="print")
-                await page.pdf(
-                    path=str(pdf_path),
-                    width=f"{opts.width}px",
-                    height=f"{opts.height}px",
-                    print_background=True,
-                    margin={"top": "0px", "right": "0px", "bottom": "0px", "left": "0px"},
+                # Wrap the 2x retina PNG into a 1-page PDF (810x1012.5pt for 1080x1350)
+                # so every PDF viewer (Edge, Chrome, Acrobat) renders identically.
+                png_b64 = base64.b64encode(png_path.read_bytes()).decode("ascii")
+                pdf_page = await browser.new_page(
+                    viewport={"width": opts.width, "height": opts.height},
+                    device_scale_factor=1,
                 )
+                try:
+                    pdf_html = (
+                        "<!DOCTYPE html><html><head><meta charset='UTF-8'><style>"
+                        f"@page{{size:{opts.width}px {opts.height}px;margin:0;}}"
+                        "*{margin:0;padding:0;box-sizing:border-box;}"
+                        f"html,body{{width:{opts.width}px;height:{opts.height}px;overflow:hidden;}}"
+                        "img{display:block;width:100%;height:100%;object-fit:contain;}"
+                        "</style></head><body>"
+                        f"<img src='data:image/png;base64,{png_b64}' alt='Poster' />"
+                        "</body></html>"
+                    )
+                    await pdf_page.set_content(pdf_html, wait_until="load")
+                    await pdf_page.pdf(
+                        path=str(pdf_path),
+                        width=f"{opts.width}px",
+                        height=f"{opts.height}px",
+                        print_background=True,
+                        margin={"top": "0px", "right": "0px", "bottom": "0px", "left": "0px"},
+                    )
+                finally:
+                    await pdf_page.close()
         finally:
             await browser.close()
 

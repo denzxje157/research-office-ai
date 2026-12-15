@@ -8,7 +8,7 @@ import uuid
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.llm_client import LiteLLMClient, RunBudgetTracker
-from app.departments.base import DepartmentRegistry, make_telemetry_event, parse_llm_json
+from app.departments.base import DepartmentRegistry, make_telemetry_event
 from app.schemas.common import AgentId, Language, ModelRole, RoomId, RoomStatus, TaskType
 from app.schemas.event_brief import EventBrief, SourceCitation
 from app.schemas.routing import RoutingPlan
@@ -106,9 +106,10 @@ class OrchestratorAgent:
             },
         ]
 
-        llm_res = await llm_client.acomplete(
+        parsed, llm_res = await llm_client.complete_structured(
             role=ModelRole.ORCHESTRATOR,
             messages=messages,
+            response_model=OrchestratorLLMResponse,
             budget_tracker=budget_tracker,
             temperature=state.experiment_config.temperature,
             seed=state.experiment_config.seed,
@@ -130,7 +131,6 @@ class OrchestratorAgent:
             )
         )
 
-        parsed = parse_llm_json(llm_res.content, OrchestratorLLMResponse)
         request_id = f"req_{uuid.uuid4().hex[:10]}"
 
         event_brief = EventBrief(

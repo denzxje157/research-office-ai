@@ -14,7 +14,6 @@ from app.departments.base import (
     DepartmentExecutionContext,
     DepartmentRunResult,
     make_telemetry_event,
-    parse_llm_json,
 )
 from app.schemas.common import AgentId, ModelRole, RoomId, RoomStatus
 from app.schemas.event_brief import EventBrief
@@ -158,9 +157,10 @@ class DesignDepartmentAgent(BaseDepartmentAgent):
             },
         ]
 
-        llm_res = await context.llm_client.acomplete(
+        copy, llm_res = await context.llm_client.complete_structured(
             role=ModelRole.FAST,
             messages=messages,
+            response_model=DesignCopyProposal,
             budget_tracker=context.budget_tracker,
             temperature=state.experiment_config.temperature,
             seed=state.experiment_config.seed,
@@ -182,8 +182,6 @@ class DesignDepartmentAgent(BaseDepartmentAgent):
                 retry_count=context.retry_attempt,
             )
         )
-
-        copy = parse_llm_json(llm_res.content, DesignCopyProposal)
 
         design_dir = context.artifact_storage.department_dir(state.run_id, self.agent_id)
         bg_provider = context.background_provider or self._default_bg_provider

@@ -12,7 +12,6 @@ from app.departments.base import (
     DepartmentExecutionContext,
     DepartmentRunResult,
     make_telemetry_event,
-    parse_llm_json,
 )
 from app.schemas.common import AgentId, Language, ModelRole, RoomId, RoomStatus
 from app.schemas.state import ResearchOfficeState
@@ -110,9 +109,10 @@ class FinanceDepartmentAgent(BaseDepartmentAgent):
             },
         ]
 
-        llm_res = await context.llm_client.acomplete(
+        proposal, llm_res = await context.llm_client.complete_structured(
             role=ModelRole.FAST,
             messages=messages,
+            response_model=FinanceProposal,
             budget_tracker=context.budget_tracker,
             temperature=state.experiment_config.temperature,
             seed=state.experiment_config.seed,
@@ -134,8 +134,6 @@ class FinanceDepartmentAgent(BaseDepartmentAgent):
                 retry_count=context.retry_attempt,
             )
         )
-
-        proposal = parse_llm_json(llm_res.content, FinanceProposal)
 
         # 3. Deterministic openpyxl build with real Excel formulas
         base_name = "DuToan_VN" if brief.language == Language.VI else "Budget_EN"

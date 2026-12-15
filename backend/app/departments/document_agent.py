@@ -10,7 +10,6 @@ from app.departments.base import (
     DepartmentExecutionContext,
     DepartmentRunResult,
     make_telemetry_event,
-    parse_llm_json,
 )
 from app.schemas.common import AgentId, Language, ModelRole, RoomId, RoomStatus
 from app.schemas.state import ResearchOfficeState
@@ -93,9 +92,10 @@ class DocumentDepartmentAgent(BaseDepartmentAgent):
             },
         ]
 
-        llm_res = await context.llm_client.acomplete(
+        narrative, llm_res = await context.llm_client.complete_structured(
             role=ModelRole.STRONG,
             messages=messages,
+            response_model=DocumentNarrative,
             budget_tracker=context.budget_tracker,
             temperature=state.experiment_config.temperature,
             seed=state.experiment_config.seed,
@@ -117,8 +117,6 @@ class DocumentDepartmentAgent(BaseDepartmentAgent):
                 retry_count=context.retry_attempt,
             )
         )
-
-        narrative = parse_llm_json(llm_res.content, DocumentNarrative)
 
         # 3. Deterministic docxtpl build (locks EventBrief facts)
         base_name = "KeHoach_VN" if brief.language == Language.VI else "Plan_EN"

@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.memory import MemorySaver
@@ -20,14 +22,23 @@ from app.departments.base import (
 )
 from app.departments.orchestrator_agent import OrchestratorAgent
 from app.departments.reviewer_agent import ReviewerAgent, collect_latest_artifacts
-from app.graph.convergence import ConvergenceGuard
+from app.graph.convergence import ConvergenceGuard, _default_escalation_options
 from app.schemas.artifact import DepartmentArtifact
 from app.schemas.common import AgentId, RoomId, RoomStatus, WorkflowStatus
-from app.schemas.escalation import HumanResolution
+from app.schemas.escalation import EscalationRequest, HumanResolution
 from app.schemas.state import ResearchOfficeState
 from app.schemas.telemetry import TelemetryEvent
 from app.storage.artifact_storage import ArtifactStorage
 from app.storage.template_store import TemplateRepository
+
+
+def merge_unique_strings(left: list[str], right: list[str]) -> list[str]:
+    """Parallel reducer merging unique string lists across Send() branches."""
+    seen = list(left)
+    for item in right:
+        if item not in seen:
+            seen.append(item)
+    return seen
 
 
 class WorkflowGraphState(ResearchOfficeState):
@@ -38,6 +49,9 @@ class WorkflowGraphState(ResearchOfficeState):
     active_targets: list[str] = Field(default_factory=list)
     pending_review_action: str = ""
     final_approval_granted: bool = False
+    budget_exceeded_agents: Annotated[list[str], merge_unique_strings] = Field(
+        default_factory=list
+    )
 
 
 @dataclass
@@ -54,14 +68,16 @@ class WorkflowDependencies:
     orchestrator: OrchestratorAgent | None = None
     reviewer: ReviewerAgent | None = None
     convergence_guard: ConvergenceGuard | None = None
+    on_events: Callable[[list[TelemetryEvent]], None] | None = None
 
 
 def _append_events_jsonl(
     storage: ArtifactStorage,
     run_id: str,
     events: list[TelemetryEvent],
+    on_events: Callable[[list[TelemetryEvent]], None] | None = None,
 ) -> None:
-    """Persist structured TelemetryEvents to storage/runs/{run_id}/events.jsonl."""
+    """Persist structured TelemetryEvents to storage/runs/{run_id}/events.jsonl and notify SSE."""
     if not events:
         return
     run_dir = storage.base_dir / "runs" / run_id
@@ -70,6 +86,8 @@ def _append_events_jsonl(
     with log_path.open("a", encoding="utf-8") as fh:
         for ev in events:
             fh.write(ev.to_jsonl() + "\n")
+    if on_events is not None:
+        on_events(events)
 
 
 def build_research_office_graph(
@@ -95,15 +113,65 @@ def build_research_office_graph(
             )
         return trackers[state.run_id]
 
+    def _emit(run_id: str, events: list[TelemetryEvent]) -> None:
+        _append_events_jsonl(deps.artifact_storage, run_id, events, on_events=deps.on_events)
+
+    def _build_budget_escalation(
+        *,
+        run_id: str,
+        triggered_by: AgentId,
+        spent_usd: float,
+        max_usd: float,
+    ) -> EscalationRequest:
+        return EscalationRequest(
+            escalation_id=f"esc_{uuid.uuid4().hex[:10]}",
+            run_id=run_id,
+            reason="budget_exceeded",
+            triggered_by_agent=triggered_by,
+            blocking_issues=[],
+            summary=(
+                f"Đã vượt trần chi phí LLM (${spent_usd:.6f} / ${max_usd:.6f}) "
+                f"tại phòng '{triggered_by.value}'. Cần quyết định từ người dùng."
+            ),
+            options=_default_escalation_options("budget_exceeded"),
+        )
+
     async def orchestrator_node(state: WorkflowGraphState) -> dict[str, Any]:
         tracker = _get_tracker(state)
-        res = await orchestrator_agent.run(
-            user_request=state.user_request,
-            state=state,
-            registry=deps.registry,
-            llm_client=deps.llm_client,
-            budget_tracker=tracker,
-        )
+        try:
+            res = await orchestrator_agent.run(
+                user_request=state.user_request,
+                state=state,
+                registry=deps.registry,
+                llm_client=deps.llm_client,
+                budget_tracker=tracker,
+            )
+        except BudgetExceededError as exc:
+            snap = await tracker.snapshot()
+            esc = _build_budget_escalation(
+                run_id=state.run_id,
+                triggered_by=AgentId.ORCHESTRATOR,
+                spent_usd=max(snap.spent_cost_usd, exc.spent_cost_usd),
+                max_usd=state.experiment_config.max_cost_usd,
+            )
+            err_ev = make_telemetry_event(
+                run_id=state.run_id,
+                event_type="escalation_triggered",
+                room_id=RoomId.ORCHESTRATOR,
+                status=RoomStatus.ESCALATED,
+                message=str(exc),
+                error="BudgetExceededError",
+                metadata={"reason": "budget_exceeded"},
+            )
+            _emit(state.run_id, [err_ev])
+            return {
+                "workflow_status": WorkflowStatus.NEEDS_HUMAN_DECISION,
+                "pending_escalation": esc,
+                "pending_review_action": "escalate",
+                "telemetry_events": [err_ev],
+                "total_cost_usd": max(snap.spent_cost_usd, exc.spent_cost_usd),
+            }
+
         snap = await tracker.snapshot()
         wf_ev = make_telemetry_event(
             run_id=state.run_id,
@@ -113,7 +181,7 @@ def build_research_office_graph(
             message="Bắt đầu điều phối các phòng chuyên môn.",
         )
         all_events = [*res.telemetry_events, wf_ev]
-        _append_events_jsonl(deps.artifact_storage, state.run_id, all_events)
+        _emit(state.run_id, all_events)
         return {
             "workflow_status": WorkflowStatus.RUNNING,
             "event_brief": res.event_brief,
@@ -123,6 +191,11 @@ def build_research_office_graph(
             "telemetry_events": all_events,
             "total_cost_usd": snap.spent_cost_usd,
         }
+
+    def route_after_orchestrator(state: WorkflowGraphState) -> str:
+        if state.pending_escalation is not None:
+            return "human_escalation_gate"
+        return "dispatch_stage"
 
     def dispatch_stage_node(state: WorkflowGraphState) -> dict[str, Any]:
         """Pure-Python fan-out coordinator node."""
@@ -177,17 +250,51 @@ def build_research_office_graph(
             background_provider=deps.background_provider,
         )
 
-        result = await plugin.run(state, ctx)
-        _append_events_jsonl(deps.artifact_storage, state.run_id, result.telemetry_events)
-        return {
-            "artifacts": {agent_id.value: result.artifacts},
-            "telemetry_events": result.telemetry_events,
-        }
+        try:
+            result = await plugin.run(state, ctx)
+            _emit(state.run_id, result.telemetry_events)
+            return {
+                "artifacts": {agent_id.value: result.artifacts},
+                "telemetry_events": result.telemetry_events,
+            }
+        except BudgetExceededError as exc:
+            err_ev = make_telemetry_event(
+                run_id=state.run_id,
+                event_type="escalation_triggered",
+                room_id=RoomId.from_agent(agent_id),
+                status=RoomStatus.ESCALATED,
+                message=str(exc),
+                error="BudgetExceededError",
+                retry_count=retry_attempt,
+                metadata={"reason": "budget_exceeded"},
+            )
+            _emit(state.run_id, [err_ev])
+            return {
+                "budget_exceeded_agents": [agent_id.value],
+                "telemetry_events": [err_ev],
+            }
 
     async def stage_barrier_node(state: WorkflowGraphState) -> dict[str, Any]:
-        """Single fan-in barrier syncing total_cost_usd and advancing stage cursor."""
+        """Single fan-in barrier syncing total_cost_usd, catching budget trips & advancing stage."""
         tracker = _get_tracker(state)
         snap = await tracker.snapshot()
+
+        if state.budget_exceeded_agents:
+            triggered = AgentId(state.budget_exceeded_agents[0])
+            esc = _build_budget_escalation(
+                run_id=state.run_id,
+                triggered_by=triggered,
+                spent_usd=snap.spent_cost_usd,
+                max_usd=state.experiment_config.max_cost_usd,
+            )
+            return {
+                "workflow_status": WorkflowStatus.NEEDS_HUMAN_DECISION,
+                "pending_escalation": esc,
+                "pending_review_action": "escalate",
+                "active_targets": [],
+                "total_cost_usd": snap.spent_cost_usd,
+            }
+
         next_stage = (
             state.current_stage_index
             if state.active_targets
@@ -200,7 +307,9 @@ def build_research_office_graph(
         }
 
     def route_after_barrier(state: WorkflowGraphState) -> str:
-        """Advance to next execution stage if any remain, otherwise proceed to Reviewer."""
+        """Route to HITL escalation if budget exceeded, next stage if remaining, else reviewer."""
+        if state.budget_exceeded_agents or state.pending_escalation is not None:
+            return "human_escalation_gate"
         if (
             state.routing_plan is not None
             and state.current_stage_index < len(state.routing_plan.execution_stages)
@@ -222,7 +331,7 @@ def build_research_office_graph(
                 round_index=round_index,
             )
             snap = await tracker.snapshot()
-            _append_events_jsonl(deps.artifact_storage, state.run_id, rev_res.telemetry_events)
+            _emit(state.run_id, rev_res.telemetry_events)
             return {
                 "workflow_status": WorkflowStatus.REVIEWING,
                 "review_reports": [*state.review_reports, rev_res.report],
@@ -255,7 +364,7 @@ def build_research_office_graph(
                 error="BudgetExceededError",
             )
             all_events = [*rev_res.telemetry_events, err_ev]
-            _append_events_jsonl(deps.artifact_storage, state.run_id, all_events)
+            _emit(state.run_id, all_events)
             return {
                 "workflow_status": WorkflowStatus.NEEDS_HUMAN_DECISION,
                 "review_reports": [*state.review_reports, rev_res.report],
@@ -289,7 +398,7 @@ def build_research_office_graph(
                     message="Kiểm duyệt đạt chuẩn. Chuyển sang cổng duyệt cuối của người dùng.",
                 )
             )
-            _append_events_jsonl(deps.artifact_storage, state.run_id, events)
+            _emit(state.run_id, events)
             return {
                 "workflow_status": WorkflowStatus.AWAITING_FINAL_APPROVAL,
                 "pending_review_action": "pass",
@@ -314,7 +423,7 @@ def build_research_office_graph(
                         retry_count=decision.updated_retry_counts[agent_id.value],
                     )
                 )
-            _append_events_jsonl(deps.artifact_storage, state.run_id, events)
+            _emit(state.run_id, events)
             return {
                 "workflow_status": WorkflowStatus.RUNNING,
                 "pending_review_action": "targeted_retry",
@@ -341,7 +450,7 @@ def build_research_office_graph(
                 metadata={"reason": esc.reason if esc is not None else "unknown"},
             )
         )
-        _append_events_jsonl(deps.artifact_storage, state.run_id, events)
+        _emit(state.run_id, events)
         return {
             "workflow_status": WorkflowStatus.NEEDS_HUMAN_DECISION,
             "pending_review_action": "escalate",
@@ -389,7 +498,7 @@ def build_research_office_graph(
                 status=RoomStatus.FAILED,
                 message=f"Người dùng ({resolution.decided_by}) đã hủy phiên xử lý.",
             )
-            _append_events_jsonl(deps.artifact_storage, state.run_id, [ev])
+            _emit(state.run_id, [ev])
             return Command(
                 update={
                     "workflow_status": WorkflowStatus.FAILED,
@@ -411,7 +520,7 @@ def build_research_office_graph(
                     "chuyển sang cổng duyệt cuối."
                 ),
             )
-            _append_events_jsonl(deps.artifact_storage, state.run_id, [ev])
+            _emit(state.run_id, [ev])
             return Command(
                 update={
                     "workflow_status": WorkflowStatus.AWAITING_FINAL_APPROVAL,
@@ -446,7 +555,7 @@ def build_research_office_graph(
                 f"chạy lại {retry_targets}."
             ),
         )
-        _append_events_jsonl(deps.artifact_storage, state.run_id, [ev])
+        _emit(state.run_id, [ev])
         return Command(
             update={
                 "workflow_status": WorkflowStatus.RUNNING,
@@ -496,7 +605,7 @@ def build_research_office_graph(
                 status=RoomStatus.FAILED,
                 message=f"Người dùng ({decided_by}) từ chối phê duyệt cuối.",
             )
-            _append_events_jsonl(deps.artifact_storage, state.run_id, [ev])
+            _emit(state.run_id, [ev])
             return {
                 "workflow_status": WorkflowStatus.FAILED,
                 "final_approval_granted": False,
@@ -526,7 +635,7 @@ def build_research_office_graph(
             artifacts=approved_paths,
             metadata={"approved_by": decided_by},
         )
-        _append_events_jsonl(deps.artifact_storage, state.run_id, [ev_archive])
+        _emit(state.run_id, [ev_archive])
         return {
             "workflow_status": WorkflowStatus.COMPLETED,
             "final_approval_granted": True,
@@ -546,13 +655,24 @@ def build_research_office_graph(
     builder.add_node("human_approval_gate", human_approval_gate_node)
 
     builder.add_edge(START, "orchestrator")
-    builder.add_edge("orchestrator", "dispatch_stage")
+    builder.add_conditional_edges(
+        "orchestrator",
+        route_after_orchestrator,
+        {
+            "dispatch_stage": "dispatch_stage",
+            "human_escalation_gate": "human_escalation_gate",
+        },
+    )
     builder.add_conditional_edges("dispatch_stage", fan_out_departments, ["run_department"])
     builder.add_edge("run_department", "stage_barrier")
     builder.add_conditional_edges(
         "stage_barrier",
         route_after_barrier,
-        {"dispatch_stage": "dispatch_stage", "reviewer": "reviewer"},
+        {
+            "dispatch_stage": "dispatch_stage",
+            "reviewer": "reviewer",
+            "human_escalation_gate": "human_escalation_gate",
+        },
     )
     builder.add_edge("reviewer", "convergence_guard")
     builder.add_conditional_edges(
