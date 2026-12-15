@@ -37,6 +37,11 @@ from app.schemas.common import Language, RoomId, RoomStatus, WorkflowStatus
 from app.schemas.escalation import HumanResolution
 from app.schemas.state import ExperimentConfig
 from app.schemas.telemetry import TelemetryEvent
+from app.services.run_recovery import (
+    load_run_detail_snapshot,
+    recover_run_detail_from_disk,
+    save_run_detail_snapshot,
+)
 from app.storage.artifact_storage import ArtifactStorage
 from app.storage.result_archive import ResultArchiveRecord, ResultArchiveRepository
 from app.storage.template_store import TemplateRepository, normalize_psycopg_url
@@ -85,7 +90,8 @@ def compute_room_statuses(events: list[TelemetryEvent]) -> dict[str, RoomStatus]
     """Build live status map for all 13 RoomIds from chronological TelemetryEvents."""
     statuses: dict[str, RoomStatus] = {room.value: RoomStatus.IDLE for room in RoomId}
     for ev in events:
-        statuses[ev.room_id.value] = ev.status
+        if ev.event_type != "workflow_status_changed":
+            statuses[ev.room_id.value] = ev.status
     return statuses
 
 
@@ -178,17 +184,28 @@ class RunManager:
         if self._injected_checkpointer is not None:
             self._checkpointer = self._injected_checkpointer
         elif self._use_postgres_checkpointer:
-            conninfo = _to_plain_psycopg_conninfo(self.settings.database_url)
-            self._pg_pool = AsyncConnectionPool(
-                conninfo=conninfo,
-                max_size=10,
-                open=False,
-                kwargs={"autocommit": True, "prepare_threshold": 0, "row_factory": dict_row},
-            )
-            await self._pg_pool.open()
-            pg_saver = AsyncPostgresSaver(self._pg_pool, serde=serde)
-            await pg_saver.setup()
-            self._checkpointer = pg_saver
+            try:
+                conninfo = _to_plain_psycopg_conninfo(self.settings.database_url)
+                self._pg_pool = AsyncConnectionPool(
+                    conninfo=conninfo,
+                    max_size=10,
+                    open=False,
+                    kwargs={"autocommit": True, "prepare_threshold": 0, "row_factory": dict_row},
+                )
+                await self._pg_pool.open()
+                pg_saver = AsyncPostgresSaver(self._pg_pool, serde=serde)
+                await pg_saver.setup()
+                self._checkpointer = pg_saver
+            except Exception as exc:
+                if self._pg_pool is not None:
+                    await self._pg_pool.close()
+                    self._pg_pool = None
+                if not self._allow_db_fallback:
+                    raise
+                logger.warning(
+                    "Postgres checkpointer unavailable (%s); using MemorySaver fallback.", exc
+                )
+                self._checkpointer = MemorySaver(serde=serde)
         else:
             self._checkpointer = MemorySaver(serde=serde)
 
@@ -455,6 +472,11 @@ class RunManager:
             updated_at=now,
         )
         await self._upsert_run_summary(summary)
+        try:
+            detail = self._build_detail_from_state(run_id, state, summary)
+            save_run_detail_snapshot(self.artifact_storage.base_dir, detail)
+        except Exception as exc:
+            logger.debug("Could not write run_detail snapshot for '%s': %s", run_id, exc)
         return summary
 
     async def list_runs(self, limit: int = 50) -> list[RunSummary]:
@@ -482,29 +504,12 @@ class RunManager:
         runs = sorted(self._memory_runs.values(), key=lambda r: r.created_at, reverse=True)
         return runs[:limit]
 
-    async def get_run_detail(self, run_id: str) -> RunDetailResponse:
-        """Load full state, 13-room status map, artifacts, reviews, and token/cost totals."""
-        if self._graph is None:
-            raise RuntimeError("RunManager.startup() must be called first.")
-
-        summary = await self._get_run_summary(run_id)
-        snap = await self._graph.aget_state({"configurable": {"thread_id": run_id}})
-        if (not snap or not snap.values) and summary is None:
-            raise KeyError(f"Run '{run_id}' not found.")
-
-        if not snap or not snap.values:
-            assert summary is not None
-            live_rooms = self._live_room_statuses.get(run_id)
-            return RunDetailResponse(
-                run_id=run_id,
-                status=summary.status,
-                room_statuses=dict(live_rooms) if live_rooms else compute_room_statuses([]),
-                total_cost_usd=summary.total_cost_usd,
-                created_at=summary.created_at,
-                updated_at=summary.updated_at,
-            )
-
-        state = WorkflowGraphState.model_validate(snap.values)
+    def _build_detail_from_state(
+        self,
+        run_id: str,
+        state: WorkflowGraphState,
+        summary: RunSummary | None,
+    ) -> RunDetailResponse:
         room_statuses = compute_room_statuses(state.telemetry_events)
         live_rooms = self._live_room_statuses.get(run_id)
         if live_rooms:
@@ -537,6 +542,37 @@ class RunManager:
             created_at=summary.created_at if summary else None,
             updated_at=summary.updated_at if summary else None,
         )
+
+    async def get_run_detail(self, run_id: str) -> RunDetailResponse:
+        """Load full state, 13-room status map, artifacts, reviews, and token/cost totals."""
+        if self._graph is None:
+            raise RuntimeError("RunManager.startup() must be called first.")
+
+        summary = await self._get_run_summary(run_id)
+        snap = await self._graph.aget_state({"configurable": {"thread_id": run_id}})
+        if (not snap or not snap.values) and summary is None:
+            raise KeyError(f"Run '{run_id}' not found.")
+
+        if not snap or not snap.values:
+            assert summary is not None
+            live_rooms = self._live_room_statuses.get(run_id)
+            cached_detail = load_run_detail_snapshot(self.artifact_storage.base_dir, run_id)
+            if cached_detail is not None:
+                return cached_detail.model_copy(
+                    update={
+                        "status": summary.status,
+                        "updated_at": summary.updated_at,
+                    }
+                )
+            return recover_run_detail_from_disk(
+                self.artifact_storage.base_dir,
+                summary,
+                live_rooms=live_rooms,
+                norms_path=self._norms_path,
+            )
+
+        state = WorkflowGraphState.model_validate(snap.values)
+        return self._build_detail_from_state(run_id, state, summary)
 
     async def resolve_escalation(
         self, run_id: str, resolution: HumanResolution

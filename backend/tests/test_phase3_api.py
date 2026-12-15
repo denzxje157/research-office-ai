@@ -487,3 +487,83 @@ async def test_complete_structured_self_corrects_malformed_json() -> None:
     assert res.cost_usd == pytest.approx(0.003)
     snap = await tracker.snapshot()
     assert snap.call_count == 3
+
+
+@pytest.mark.asyncio
+async def test_api_7_historical_run_detail_recovered_without_checkpoint(tmp_path: Path) -> None:
+    """GET /api/runs/{id} recovers EventBrief, reviews, and artifacts even without a checkpoint."""
+    storage = ArtifactStorage(base_dir=tmp_path / "storage_recovery")
+    scripted = _ScriptedLLM(selected_agents=["document", "finance", "design"])
+    mgr1 = RunManager(
+        settings=Settings(),
+        llm_client=LiteLLMClient(
+            Settings(),
+            acompletion_fn=scripted,
+            cost_calculator_fn=lambda _r: 0.001,
+        ),
+        registry=create_default_registry(),
+        artifact_storage=storage,
+        use_postgres_checkpointer=False,
+        allow_db_fallback=True,
+    )
+    await mgr1.startup()
+    try:
+        summary = await mgr1.start_run(
+            user_request=(
+                "Lập trọn bộ kế hoạch, dự toán 25.000.000 VNĐ và poster cho Hội thảo AI 2026 "
+                "quy mô 120 đại biểu."
+            )
+        )
+        run_id = summary.run_id
+        paused = await mgr1.wait_for_run(run_id)
+        assert paused.event_brief is not None
+        original_brief_hash = paused.event_brief.brief_hash
+        assert len(paused.active_artifacts) == 4
+        saved_summary = await mgr1._get_run_summary(run_id)
+        assert saved_summary is not None
+    finally:
+        await mgr1.shutdown()
+
+    # Simulate a fresh RunManager with an empty MemorySaver (no LangGraph checkpoint for run_id)
+    mgr2 = RunManager(
+        settings=Settings(),
+        llm_client=LiteLLMClient(
+            Settings(),
+            acompletion_fn=scripted,
+            cost_calculator_fn=lambda _r: 0.001,
+        ),
+        registry=create_default_registry(),
+        artifact_storage=storage,
+        use_postgres_checkpointer=False,
+        allow_db_fallback=True,
+    )
+    await mgr2.startup()
+    try:
+        mgr2._memory_runs[run_id] = saved_summary
+        # 1) Snapshot recovery (run_detail.json)
+        app = create_app(run_manager=mgr2, use_postgres_checkpointer=False)
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            resp = await client.get(f"/api/runs/{run_id}")
+            assert resp.status_code == 200
+            body = resp.json()
+            assert body["event_brief"] is not None
+            assert len(body["review_reports"]) >= 1
+            assert len(body["active_artifacts"]) == 4
+
+            # 2) Pure disk recovery (remove run_detail.json, recover from files + events.jsonl)
+            snap_file = storage.base_dir / "runs" / run_id / "run_detail.json"
+            assert snap_file.is_file()
+            snap_file.unlink()
+
+            resp2 = await client.get(f"/api/runs/{run_id}")
+            assert resp2.status_code == 200
+            body2 = resp2.json()
+            assert body2["event_brief"] is not None
+            assert body2["event_brief"]["brief_hash"] == original_brief_hash
+            assert body2["event_brief"]["budget_vnd"] == 25_000_000
+            assert len(body2["review_reports"]) >= 1
+            assert len(body2["active_artifacts"]) == 4
+            assert body2["routing_plan"] is not None
+    finally:
+        await mgr2.shutdown()

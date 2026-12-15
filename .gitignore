@@ -19,6 +19,8 @@ build/
 frontend/node_modules/
 frontend/.next/
 frontend/out/
+frontend/screenshots/
+*.tsbuildinfo
 
 # Database & Logs
 pgdata/

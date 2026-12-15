@@ -136,7 +136,7 @@ async def run_smoke(scenario: str, auto_approve: bool, timeout: float | None = N
         registry=create_default_registry(),
         artifact_storage=storage,
         template_repo=repo,
-        use_postgres_checkpointer=False,
+        use_postgres_checkpointer=True,
         allow_db_fallback=True,
         on_event=_print_live_event,
     )
