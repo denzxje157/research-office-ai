@@ -4,31 +4,92 @@ import { useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Html, RoundedBox } from "@react-three/drei";
 import type * as THREE from "three";
-import { ROOM_STATUS_STYLE } from "@/lib/roomCatalog";
-import type { RoomCatalogEntry, RoomMetricsSnapshot, RoomStatus } from "@/lib/types";
+import { ROOM_ACTION_HINTS } from "@/lib/roomCatalog";
+import type { RoomCatalogEntry, RoomId, RoomMetricsSnapshot, RoomStatus } from "@/lib/types";
 import { RoomFurniture } from "./RoomFurniture";
-import { getZoneCarpetTexture, type CarpetZoneKind } from "./textures";
+import { getRoomFloorTexture, type RoomFloorPatternKind } from "./textures";
 
 interface RoomUnit3DProps {
   room: RoomCatalogEntry;
   status: RoomStatus;
   metrics: RoomMetricsSnapshot;
   selected: boolean;
-  onSelect: (roomId: RoomCatalogEntry["id"]) => void;
+  onSelect: (roomId: RoomId) => void;
 }
 
-function getCarpetKind(room: RoomCatalogEntry): CarpetZoneKind {
-  if (room.zone === "storage") return "storage";
-  if (room.zone === "control") return "control";
-  if (
-    room.id === "design" ||
-    room.id === "media" ||
-    room.id === "video" ||
-    room.id === "spatial"
-  ) {
-    return "creative";
+const ROOM_FLOOR_PATTERN: Record<RoomId, RoomFloorPatternKind> = {
+  template_repo: "light_grid",
+  orchestrator: "dark_grid",
+  event_brief_store: "light_grid",
+  document: "olive_plank",
+  finance: "emerald_grid",
+  design: "sage_plank",
+  research: "dark_grid",
+  media: "purple_dot",
+  video: "dark_grid",
+  spatial: "mint_tile",
+  competition: "olive_plank",
+  reviewer: "sage_plank",
+  result_archive: "espresso_wood",
+};
+
+const ROOM_WALL_ACCENT: Record<RoomId, string> = {
+  template_repo: "#94A3B8",
+  orchestrator: "#38BDF8",
+  event_brief_store: "#7C3AED",
+  document: "#D97706",
+  finance: "#16A34A",
+  design: "#EC4899",
+  research: "#0284C7",
+  media: "#A855F7",
+  video: "#22C55E",
+  spatial: "#2563EB",
+  competition: "#F59E0B",
+  reviewer: "#EA580C",
+  result_archive: "#B87D00",
+};
+
+function getShortStatusBadge(
+  status: RoomStatus,
+  zone: RoomCatalogEntry["zone"]
+): { text: string; pillClass: string } {
+  switch (status) {
+    case "running":
+      return {
+        text: "● Đang chạy",
+        pillClass: "bg-blue-600 text-white shadow-xs",
+      };
+    case "reviewing":
+      return {
+        text: "● Đang kiểm tra",
+        pillClass: "bg-orange-500 text-white shadow-xs",
+      };
+    case "completed":
+      return {
+        text: "Xong",
+        pillClass: "bg-emerald-100 text-emerald-700 font-bold",
+      };
+    case "escalated":
+      return {
+        text: "● Cần duyệt",
+        pillClass: "bg-red-600 text-white shadow-xs",
+      };
+    case "failed":
+      return {
+        text: "Lỗi",
+        pillClass: "bg-red-100 text-red-700 font-bold",
+      };
+    case "skipped":
+      return {
+        text: "Bỏ qua",
+        pillClass: "bg-slate-200/80 text-slate-500",
+      };
+    default:
+      return {
+        text: zone === "storage" ? "Kho dữ liệu" : "Chờ",
+        pillClass: "bg-slate-100 text-slate-600",
+      };
   }
-  return "admin";
 }
 
 export function RoomUnit3D({
@@ -40,39 +101,53 @@ export function RoomUnit3D({
 }: RoomUnit3DProps) {
   const [hovered, setHovered] = useState(false);
   const groupRef = useRef<THREE.Group>(null);
-  const ledMatRef = useRef<THREE.MeshStandardMaterial>(null);
+  const auraRef = useRef<THREE.MeshStandardMaterial>(null);
 
   const [w, d] = room.size;
-  const statusStyle = ROOM_STATUS_STYLE[status] ?? ROOM_STATUS_STYLE.idle;
-  const isPulsing = status === "running" || status === "reviewing" || status === "escalated";
-  const isDimmed = status === "skipped" || (!room.implementedInPhase3 && status === "idle");
+  const isRunning = status === "running";
+  const isReviewing = status === "reviewing";
+  const isEscalated = status === "escalated" || status === "failed";
+  const isActiveGlow = isRunning || isReviewing || isEscalated;
+  const isSkipped = status === "skipped";
 
-  const carpetKind = getCarpetKind(room);
-  const carpetTex = useMemo(() => getZoneCarpetTexture(carpetKind), [carpetKind]);
+  const floorTex = useMemo(
+    () => getRoomFloorTexture(ROOM_FLOOR_PATTERN[room.id]),
+    [room.id]
+  );
 
   useFrame((state) => {
     const t = state.clock.getElapsedTime();
     if (groupRef.current) {
-      const targetY = selected ? 0.12 : hovered ? 0.055 : 0;
-      groupRef.current.position.y += (targetY - groupRef.current.position.y) * 0.14;
+      const targetY = selected ? 0.14 : hovered ? 0.06 : 0;
+      groupRef.current.position.y += (targetY - groupRef.current.position.y) * 0.16;
     }
-    if (ledMatRef.current) {
-      if (isPulsing) {
-        ledMatRef.current.emissiveIntensity = 1.05 + Math.sin(t * 4.0) * 0.45;
+    if (auraRef.current) {
+      if (isActiveGlow) {
+        auraRef.current.emissiveIntensity = 1.45 + Math.sin(t * 4.2) * 0.55;
       } else if (selected) {
-        ledMatRef.current.emissiveIntensity = 0.85;
+        auraRef.current.emissiveIntensity = 1.1;
       } else if (status === "completed") {
-        ledMatRef.current.emissiveIntensity = 0.55;
+        auraRef.current.emissiveIntensity = 0.55;
       } else {
-        ledMatRef.current.emissiveIntensity = 0.1;
+        auraRef.current.emissiveIntensity = 0.12;
       }
     }
   });
 
-  const wallHeight = 0.74;
-  const wallThick = 0.1;
-  const ledColor = selected ? "#1D4ED8" : statusStyle.hex;
-  const ledBloom = isPulsing || selected || status === "completed";
+  const wallHeight = 1.42;
+  const wallThick = 0.13;
+  const trimColor = isRunning
+    ? "#2563EB"
+    : isReviewing
+    ? "#EA580C"
+    : isEscalated
+    ? "#DC2626"
+    : selected
+    ? "#1D4ED8"
+    : ROOM_WALL_ACCENT[room.id];
+
+  const badge = getShortStatusBadge(status, room.zone);
+  const actionHint = ROOM_ACTION_HINTS[room.id];
 
   return (
     <group
@@ -93,194 +168,219 @@ export function RoomUnit3D({
         document.body.style.cursor = "auto";
       }}
     >
-      {/* Room Architectural Floor Slab with Procedural Zone Carpet / Stone Texture */}
+      {/* Room Floor Slab with Iconic Themed Surface Texture */}
       <RoundedBox
-        args={[w, 0.18, d]}
-        radius={0.05}
-        smoothness={3}
-        position={[0, 0.09, 0]}
+        args={[w, 0.2, d]}
+        radius={0.04}
+        smoothness={2}
+        position={[0, 0.1, 0]}
         receiveShadow
         castShadow
       >
         <meshStandardMaterial
-          map={carpetTex ?? undefined}
-          color={
-            status === "escalated"
-              ? "#FFF1F2"
-              : status === "running"
-              ? "#F0F7FF"
-              : status === "reviewing"
-              ? "#FFF7ED"
-              : status === "completed"
-              ? "#F2FDF6"
-              : isDimmed
-              ? "#F1F5F9"
-              : "#FFFFFF"
-          }
-          roughness={0.68}
-          metalness={0.02}
+          map={floorTex ?? undefined}
+          color={isSkipped ? "#CBD5E1" : "#FFFFFF"}
+          roughness={0.62}
+          metalness={0.04}
         />
       </RoundedBox>
 
-      {/* Perimeter LED Status Trim Bars (4 crisp edges) */}
-      <group position={[0, 0.192, 0]}>
-        <mesh position={[0, 0, d / 2 - 0.045]}>
-          <boxGeometry args={[w + 0.02, 0.04, 0.095]} />
+      {/* Active Radiant Floor Glow Strips (4 crisp edges that catch Bloom when active!) */}
+      <group position={[0, 0.21, 0]}>
+        <mesh position={[0, 0, d / 2 - 0.05]}>
+          <boxGeometry args={[w, 0.05, 0.1]} />
           <meshStandardMaterial
-            ref={ledMatRef}
-            color={ledColor}
-            emissive={ledColor}
-            emissiveIntensity={ledBloom ? 0.95 : 0.15}
-            toneMapped={!ledBloom}
-            roughness={0.22}
+            ref={auraRef}
+            color={trimColor}
+            emissive={trimColor}
+            emissiveIntensity={isActiveGlow ? 1.55 : 0.25}
+            toneMapped={!isActiveGlow && !selected}
           />
         </mesh>
-        <mesh position={[0, 0, -d / 2 + 0.045]}>
-          <boxGeometry args={[w + 0.02, 0.04, 0.095]} />
+        <mesh position={[0, 0, -d / 2 + 0.05]}>
+          <boxGeometry args={[w, 0.05, 0.1]} />
           <meshStandardMaterial
-            color={ledColor}
-            emissive={ledColor}
-            emissiveIntensity={ledBloom ? 0.85 : 0.15}
-            toneMapped={!ledBloom}
-            roughness={0.22}
+            color={trimColor}
+            emissive={trimColor}
+            emissiveIntensity={isActiveGlow ? 1.55 : 0.25}
+            toneMapped={!isActiveGlow && !selected}
           />
         </mesh>
-        <mesh position={[-w / 2 + 0.045, 0, 0]}>
-          <boxGeometry args={[0.095, 0.04, d - 0.08]} />
+        <mesh position={[-w / 2 + 0.05, 0, 0]}>
+          <boxGeometry args={[0.1, 0.05, d - 0.1]} />
           <meshStandardMaterial
-            color={ledColor}
-            emissive={ledColor}
-            emissiveIntensity={ledBloom ? 0.85 : 0.15}
-            toneMapped={!ledBloom}
-            roughness={0.22}
+            color={trimColor}
+            emissive={trimColor}
+            emissiveIntensity={isActiveGlow ? 1.55 : 0.25}
+            toneMapped={!isActiveGlow && !selected}
           />
         </mesh>
-        <mesh position={[w / 2 - 0.045, 0, 0]}>
-          <boxGeometry args={[0.095, 0.04, d - 0.08]} />
+        <mesh position={[w / 2 - 0.05, 0, 0]}>
+          <boxGeometry args={[0.1, 0.05, d - 0.1]} />
           <meshStandardMaterial
-            color={ledColor}
-            emissive={ledColor}
-            emissiveIntensity={ledBloom ? 0.85 : 0.15}
-            toneMapped={!ledBloom}
-            roughness={0.22}
+            color={trimColor}
+            emissive={trimColor}
+            emissiveIntensity={isActiveGlow ? 1.55 : 0.25}
+            toneMapped={!isActiveGlow && !selected}
           />
         </mesh>
       </group>
 
-      {/* Low Architectural Cutaway Back Wall + White Top Coping Cap */}
-      <RoundedBox
-        args={[w - 0.04, wallHeight, wallThick]}
-        radius={0.02}
-        position={[0, 0.18 + wallHeight / 2, -d / 2 + wallThick / 2]}
+      {/* Crisp Clean White Cutaway Back Wall + Glowing Top Edge Trim */}
+      <mesh
+        position={[0, 0.2 + wallHeight / 2, -d / 2 + wallThick / 2]}
         castShadow
         receiveShadow
       >
-        <meshStandardMaterial
-          color={isDimmed ? "#E6ECF3" : "#FAFBFD"}
-          roughness={0.48}
-        />
-      </RoundedBox>
-      <mesh position={[0, 0.18 + wallHeight + 0.015, -d / 2 + wallThick / 2]}>
-        <boxGeometry args={[w - 0.02, 0.03, wallThick + 0.03]} />
-        <meshStandardMaterial color="#FFFFFF" roughness={0.32} />
+        <boxGeometry args={[w, wallHeight, wallThick]} />
+        <meshStandardMaterial color={isSkipped ? "#E2E8F0" : "#FFFFFF"} roughness={0.42} />
       </mesh>
-      {/* Subtle architectural baseboard shadow strip */}
-      <mesh position={[0, 0.215, -d / 2 + wallThick + 0.012]}>
-        <boxGeometry args={[w - 0.16, 0.055, 0.02]} />
-        <meshStandardMaterial color="#CBD5E1" roughness={0.65} />
+      <mesh position={[0, 0.2 + wallHeight + 0.025, -d / 2 + wallThick / 2]}>
+        <boxGeometry args={[w, 0.05, wallThick + 0.015]} />
+        <meshStandardMaterial
+          color={trimColor}
+          emissive={trimColor}
+          emissiveIntensity={isActiveGlow ? 1.35 : 0.3}
+          toneMapped={!isActiveGlow}
+        />
       </mesh>
 
-      {/* Low Cutaway Left Wall + White Top Coping Cap */}
-      <RoundedBox
-        args={[wallThick, wallHeight, d - 0.12]}
-        radius={0.02}
-        position={[-w / 2 + wallThick / 2, 0.18 + wallHeight / 2, 0]}
-        castShadow
-        receiveShadow
-      >
-        <meshStandardMaterial
-          color={isDimmed ? "#E6ECF3" : "#F5F7FA"}
-          roughness={0.48}
-        />
-      </RoundedBox>
-      <mesh position={[-w / 2 + wallThick / 2, 0.18 + wallHeight + 0.015, 0]}>
-        <boxGeometry args={[wallThick + 0.03, 0.03, d - 0.1]} />
-        <meshStandardMaterial color="#FFFFFF" roughness={0.32} />
-      </mesh>
+      {/* Crisp Clean White Cutaway Left Wall WITH Architectural Doorway Opening on interior rooms */}
+      {(() => {
+        const hasInteriorDoor =
+          room.id !== "template_repo" &&
+          room.id !== "document" &&
+          room.id !== "media" &&
+          room.id !== "reviewer";
+        if (!hasInteriorDoor) {
+          return (
+            <group>
+              <mesh
+                position={[-w / 2 + wallThick / 2, 0.2 + wallHeight / 2, 0]}
+                castShadow
+                receiveShadow
+              >
+                <boxGeometry args={[wallThick, wallHeight, d]} />
+                <meshStandardMaterial color={isSkipped ? "#E2E8F0" : "#F8FAFC"} roughness={0.45} />
+              </mesh>
+              <mesh position={[-w / 2 + wallThick / 2, 0.2 + wallHeight + 0.025, 0]}>
+                <boxGeometry args={[wallThick + 0.015, 0.05, d]} />
+                <meshStandardMaterial
+                  color={trimColor}
+                  emissive={trimColor}
+                  emissiveIntensity={isActiveGlow ? 1.35 : 0.3}
+                  toneMapped={!isActiveGlow}
+                />
+              </mesh>
+            </group>
+          );
+        }
+        const doorW = Math.min(1.25, d * 0.36);
+        const backSeg = (d - doorW) * 0.62;
+        const frontSeg = d - doorW - backSeg;
+        const backCenterZ = -d / 2 + backSeg / 2;
+        const frontCenterZ = d / 2 - frontSeg / 2;
+        const doorCenterZ = -d / 2 + backSeg + doorW / 2;
+        return (
+          <group>
+            {/* Back wall segment before doorway */}
+            <mesh
+              position={[-w / 2 + wallThick / 2, 0.2 + wallHeight / 2, backCenterZ]}
+              castShadow
+              receiveShadow
+            >
+              <boxGeometry args={[wallThick, wallHeight, backSeg]} />
+              <meshStandardMaterial color={isSkipped ? "#E2E8F0" : "#F8FAFC"} roughness={0.45} />
+            </mesh>
+            {/* Front wall segment after doorway */}
+            <mesh
+              position={[-w / 2 + wallThick / 2, 0.2 + wallHeight / 2, frontCenterZ]}
+              castShadow
+              receiveShadow
+            >
+              <boxGeometry args={[wallThick, wallHeight, frontSeg]} />
+              <meshStandardMaterial color={isSkipped ? "#E2E8F0" : "#F8FAFC"} roughness={0.45} />
+            </mesh>
+            {/* Architectural Doorway Wood Threshold Strip */}
+            <mesh position={[-w / 2 + wallThick / 2, 0.22, doorCenterZ]}>
+              <boxGeometry args={[wallThick + 0.06, 0.04, doorW]} />
+              <meshStandardMaterial color="#D6B994" roughness={0.55} />
+            </mesh>
+            {/* Top accent trim running cleanly across segments */}
+            <mesh position={[-w / 2 + wallThick / 2, 0.2 + wallHeight + 0.025, backCenterZ]}>
+              <boxGeometry args={[wallThick + 0.015, 0.05, backSeg]} />
+              <meshStandardMaterial
+                color={trimColor}
+                emissive={trimColor}
+                emissiveIntensity={isActiveGlow ? 1.35 : 0.3}
+                toneMapped={!isActiveGlow}
+              />
+            </mesh>
+            <mesh position={[-w / 2 + wallThick / 2, 0.2 + wallHeight + 0.025, frontCenterZ]}>
+              <boxGeometry args={[wallThick + 0.015, 0.05, frontSeg]} />
+              <meshStandardMaterial
+                color={trimColor}
+                emissive={trimColor}
+                emissiveIntensity={isActiveGlow ? 1.35 : 0.3}
+                toneMapped={!isActiveGlow}
+              />
+            </mesh>
+          </group>
+        );
+      })()}
 
-      {/* Framed Architectural Glass Partition on Right Wall (with aluminum mullions) */}
-      <group position={[w / 2 - 0.04, 0.18, 0]}>
-        <mesh position={[0, wallHeight * 0.48, 0]}>
-          <boxGeometry args={[0.035, wallHeight * 0.88, d - 0.24]} />
-          <meshPhysicalMaterial
-            color="#E0F2FE"
-            transparent
-            opacity={0.26}
-            roughness={0.1}
-            metalness={0.05}
-            clearcoat={1}
-          />
-        </mesh>
-        {/* Top & bottom sleek aluminum rails */}
-        <mesh position={[0, wallHeight * 0.94, 0]}>
-          <boxGeometry args={[0.055, 0.035, d - 0.2]} />
-          <meshStandardMaterial color="#E2E8F0" metalness={0.35} roughness={0.3} />
-        </mesh>
-        <mesh position={[0, 0.025, 0]}>
-          <boxGeometry args={[0.055, 0.04, d - 0.2]} />
-          <meshStandardMaterial color="#CBD5E1" metalness={0.3} roughness={0.35} />
-        </mesh>
-        {/* Vertical glass mullions */}
-        {[-d * 0.38, 0, d * 0.38].map((mz, idx) => (
-          <mesh key={idx} position={[0, wallHeight * 0.48, mz]}>
-            <boxGeometry args={[0.052, wallHeight * 0.92, 0.04]} />
-            <meshStandardMaterial color="#E2E8F0" metalness={0.35} roughness={0.3} />
-          </mesh>
-        ))}
+      {/* Iconic Room Interior Furniture & Live Effects */}
+      <group position={[0, 0.2, 0]} scale={isSkipped ? 0.96 : 1}>
+        <RoomFurniture roomId={room.id} status={status} />
       </group>
 
-      {/* Custom Low-Poly Furniture + Animated AI Agent inside the room */}
-      <group position={[0, 0.18, 0]} scale={isDimmed ? 0.96 : 1}>
-        <RoomFurniture
-          roomId={room.id}
-          status={status}
-          accentHex={statusStyle.hex}
-        />
-      </group>
-
-      {/* Elevated High-Contrast Vietnamese HTML Pill (clear of walls, trees & avatars) */}
+      {/* Reference-Style Floating Vietnamese Pill + Compact Non-Obstructive Action Tooltip */}
       <Html
-        position={[0, 1.94, -d * 0.44]}
+        position={[
+          room.id === "orchestrator" ? -0.45 : 0,
+          room.id === "orchestrator" ? 1.48 : 2.02,
+          room.id === "orchestrator"
+            ? 0.45
+            : room.id === "event_brief_store"
+            ? 0.45
+            : -d * 0.22,
+        ]}
         center
-        zIndexRange={[10, 0]}
+        zIndexRange={[15, 0]}
         style={{ pointerEvents: "none" }}
       >
-        <div
-          className={[
-            "office-3d-label flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold shadow-sm border transition-all",
-            selected
-              ? "bg-studio-ink text-white border-studio-ink shadow-md scale-105"
-              : "bg-white/95 text-studio-ink border-slate-300/90",
-          ].join(" ")}
-        >
-          <span
-            style={{ backgroundColor: statusStyle.hex }}
+        <div className="office-3d-label flex flex-col items-center gap-0.5">
+          {/* Compact 1-line action tooltip (only when selected or actively running/reviewing) */}
+          {(selected || isRunning || isReviewing) && (
+            <div className="max-w-[170px] truncate rounded-md bg-slate-900/95 px-2 py-0.5 text-[9.5px] font-medium text-white shadow-md border border-slate-700">
+              {actionHint}
+            </div>
+          )}
+
+          {/* Crisp White Pill with Room Name + Status Sub-Pill */}
+          <div
             className={[
-              "inline-block h-2 w-2 rounded-full shrink-0",
-              isPulsing ? "animate-pulse" : "",
+              "flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold shadow-md border transition-all",
+              selected
+                ? "bg-studio-ink text-white border-studio-ink scale-105"
+                : "bg-white/95 text-slate-900 border-slate-200/90",
             ].join(" ")}
-          />
-          <span>{room.shortVi}</span>
-          {metrics.retryCount > 0 && (
-            <span className="rounded-full bg-orange-100 px-1.5 text-[9.5px] font-mono font-bold text-orange-700">
-              v{metrics.retryCount + 1}
+          >
+            <span>{room.shortVi}</span>
+            <span
+              className={[
+                "rounded-full px-2 py-0.5 text-[10px] font-semibold leading-none",
+                badge.pillClass,
+              ].join(" ")}
+            >
+              {badge.text}
             </span>
-          )}
-          {!room.implementedInPhase3 && status === "idle" && (
-            <span className="rounded bg-slate-200/80 px-1 text-[9px] font-semibold text-slate-600">
-              P4
-            </span>
-          )}
+            {metrics.retryCount > 0 && (
+              <span className="rounded-full bg-orange-100 px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-orange-700 leading-none">
+                v{metrics.retryCount + 1}
+              </span>
+            )}
+          </div>
         </div>
       </Html>
     </group>

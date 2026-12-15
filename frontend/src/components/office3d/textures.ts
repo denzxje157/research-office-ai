@@ -2,127 +2,306 @@
 
 import * as THREE from "three";
 
-export type CarpetZoneKind = "admin" | "creative" | "storage" | "control";
-export type ScreenUiKind =
+export type SignageKind =
   | "orchestrator"
-  | "reviewer"
-  | "document"
-  | "finance"
-  | "design"
-  | "generic";
+  | "finance_chart"
+  | "media_neon"
+  | "on_air"
+  | "video_rec"
+  | "json_holo"
+  | "poster_art"
+  | "blueprint_grid"
+  | "reviewer_banner"
+  | "research_board"
+  | "competition_board";
 
-let cachedOakTexture: THREE.CanvasTexture | null = null;
-const cachedCarpets: Partial<Record<CarpetZoneKind, THREE.CanvasTexture>> = {};
-const cachedScreens: Partial<Record<ScreenUiKind, THREE.CanvasTexture>> = {};
+export type RoomFloorPatternKind =
+  | "dark_grid"
+  | "light_grid"
+  | "emerald_grid"
+  | "olive_plank"
+  | "purple_dot"
+  | "sage_plank"
+  | "mint_tile"
+  | "espresso_wood";
 
-function createCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] | null {
+const cachedSigns: Partial<Record<SignageKind, THREE.CanvasTexture>> = {};
+const cachedFloors: Partial<Record<RoomFloorPatternKind, THREE.CanvasTexture>> = {};
+
+function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] | null {
   if (typeof document === "undefined") return null;
-  const canvas = document.createElement("canvas");
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext("2d");
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext("2d");
   if (!ctx) return null;
-  return [canvas, ctx];
+  return [c, ctx];
 }
 
 /**
- * Procedural Warm Scandinavian Oak plank texture (100% offline).
+ * Crisp 100% offline 2D CanvasTexture wall signage & graphics (uses browser Be Vietnam Pro font,
+ * zero WebGL font glitches and supports crisp Vietnamese diacritics!).
  */
-export function getWarmOakTexture(): THREE.CanvasTexture | null {
-  if (cachedOakTexture) return cachedOakTexture;
-  const res = createCanvas(512, 512);
+export function getSignageTexture(kind: SignageKind): THREE.CanvasTexture | null {
+  if (cachedSigns[kind]) return cachedSigns[kind]!;
+
+  const dims: Record<SignageKind, [number, number]> = {
+    orchestrator: [512, 160],
+    finance_chart: [512, 224],
+    media_neon: [384, 128],
+    on_air: [256, 96],
+    video_rec: [256, 128],
+    json_holo: [384, 144],
+    poster_art: [320, 240],
+    blueprint_grid: [512, 224],
+    reviewer_banner: [640, 128],
+    research_board: [384, 224],
+    competition_board: [384, 224],
+  };
+
+  const [w, h] = dims[kind];
+  const res = makeCanvas(w, h);
   if (!res) return null;
   const [canvas, ctx] = res;
 
-  // Base warm oak tone
-  ctx.fillStyle = "#E8D8C3";
-  ctx.fillRect(0, 0, 512, 512);
-
-  const plankHeight = 64;
-  const tones = ["#E8D8C3", "#E2CEB4", "#DFC9AE", "#EADBC7", "#E4D1B8"];
-
-  for (let row = 0; row < 8; row++) {
-    const y = row * plankHeight;
-    const offset = (row % 2) * 160;
-    for (let col = -1; col < 3; col++) {
-      const x = col * 256 + offset;
-      ctx.fillStyle = tones[(row * 3 + col + 4) % tones.length];
-      ctx.fillRect(x, y, 254, plankHeight - 2);
-
-      // Subtle wood grain fibers
-      ctx.strokeStyle = "rgba(138, 108, 76, 0.08)";
-      ctx.lineWidth = 1;
-      for (let g = 0; g < 8; g++) {
-        const gy = y + 6 + g * 7;
-        ctx.beginPath();
-        ctx.moveTo(x + 4, gy);
-        ctx.bezierCurveTo(
-          x + 85,
-          gy + ((row + g) % 2 === 0 ? 1.8 : -1.8),
-          x + 170,
-          gy - ((row + g) % 2 === 0 ? 1.5 : -1.5),
-          x + 250,
-          gy
-        );
-        ctx.stroke();
-      }
+  if (kind === "orchestrator") {
+    const grad = ctx.createLinearGradient(0, 0, w, h);
+    grad.addColorStop(0, "#081C28");
+    grad.addColorStop(1, "#0F2F45");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+    // Subtle tech grid
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.14)";
+    ctx.lineWidth = 1;
+    for (let x = 0; x < w; x += 32) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, h);
+      ctx.stroke();
     }
-    // Delicate plank seam
-    ctx.fillStyle = "rgba(120, 96, 70, 0.14)";
-    ctx.fillRect(0, y + plankHeight - 2, 512, 2);
+    ctx.shadowColor = "#38BDF8";
+    ctx.shadowBlur = 18;
+    ctx.fillStyle = "#E0F2FE";
+    ctx.font = "700 46px 'Be Vietnam Pro', system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("ĐIỀU PHỐI", w / 2, h / 2 - 4);
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "#38BDF8";
+    ctx.fillRect(w * 0.22, h - 22, w * 0.56, 4);
+  } else if (kind === "finance_chart") {
+    ctx.fillStyle = "#F8FAFC";
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = "#E2E8F0";
+    ctx.lineWidth = 2;
+    for (let y = 36; y < h - 20; y += 36) {
+      ctx.beginPath();
+      ctx.moveTo(20, y);
+      ctx.lineTo(w - 20, y);
+      ctx.stroke();
+    }
+    const heights = [62, 108, 86, 146, 128, 168];
+    const barW = 46;
+    const gap = 24;
+    const startX = 48;
+    heights.forEach((bh, i) => {
+      const g = ctx.createLinearGradient(0, h - 24 - bh, 0, h - 24);
+      g.addColorStop(0, "#4ADE80");
+      g.addColorStop(1, "#16A34A");
+      ctx.fillStyle = g;
+      ctx.fillRect(startX + i * (barW + gap), h - 24 - bh, barW, bh);
+    });
+  } else if (kind === "media_neon") {
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillRect(0, 0, w, h);
+    ctx.shadowColor = "#F472B6";
+    ctx.shadowBlur = 20;
+    ctx.fillStyle = "#E879F9";
+    ctx.font = "800 58px 'Be Vietnam Pro', system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("MEDIA", w / 2, h / 2 + 4);
+  } else if (kind === "on_air") {
+    ctx.fillStyle = "#DC2626";
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = "#FCA5A5";
+    ctx.lineWidth = 4;
+    ctx.strokeRect(4, 4, w - 8, h - 8);
+    ctx.fillStyle = "#FFFFFF";
+    ctx.font = "800 38px 'Be Vietnam Pro', system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("ON AIR", w / 2, h / 2 + 2);
+  } else if (kind === "video_rec") {
+    ctx.fillStyle = "#0F172A";
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = "#EF4444";
+    ctx.beginPath();
+    ctx.arc(62, h / 2, 14, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowColor = "#EF4444";
+    ctx.shadowBlur = 14;
+    ctx.fillStyle = "#F87171";
+    ctx.font = "800 44px 'Be Vietnam Pro', system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText("REC", 92, h / 2 + 2);
+  } else if (kind === "json_holo") {
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = "#7C3AED";
+    ctx.lineWidth = 10;
+    ctx.strokeRect(8, 8, w - 16, h - 16);
+    ctx.fillStyle = "#5B21B6";
+    ctx.font = "800 56px 'JetBrains Mono', monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("{ JSON }", w / 2, h / 2 + 2);
+  } else if (kind === "poster_art") {
+    const grad = ctx.createLinearGradient(0, 0, w, h);
+    grad.addColorStop(0, "#EC4899");
+    grad.addColorStop(0.55, "#8B5CF6");
+    grad.addColorStop(1, "#3B82F6");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = "rgba(255,255,255,0.18)";
+    ctx.beginPath();
+    ctx.arc(w * 0.8, h * 0.25, 58, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#FFFFFF";
+    ctx.font = "800 50px 'Be Vietnam Pro', system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("POSTER", w / 2, h / 2 - 6);
+    ctx.fillStyle = "rgba(255,255,255,0.72)";
+    ctx.fillRect(w * 0.22, h * 0.68, w * 0.56, 8);
+    ctx.fillRect(w * 0.3, h * 0.77, w * 0.4, 6);
+  } else if (kind === "blueprint_grid") {
+    ctx.fillStyle = "#1D4ED8";
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.38)";
+    ctx.lineWidth = 1.5;
+    for (let x = 0; x <= w; x += 28) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, h);
+      ctx.stroke();
+    }
+    for (let y = 0; y <= h; y += 28) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(w, y);
+      ctx.stroke();
+    }
+    // Architectural hall outline sketch
+    ctx.strokeStyle = "#FFFFFF";
+    ctx.lineWidth = 4;
+    ctx.strokeRect(48, 34, w - 96, h - 68);
+    ctx.strokeRect(110, 54, w - 220, 44);
+    ctx.beginPath();
+    ctx.arc(w / 2, h - 62, 34, Math.PI, 0);
+    ctx.stroke();
+  } else if (kind === "reviewer_banner") {
+    ctx.fillStyle = "#FFFDF8";
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = "#D97706";
+    ctx.lineWidth = 8;
+    ctx.strokeRect(6, 6, w - 12, h - 12);
+    ctx.fillStyle = "#9A5B13";
+    ctx.font = "700 34px 'Be Vietnam Pro', system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("NGÀY GIỜ · ĐỊA ĐIỂM · KINH PHÍ", w / 2, h / 2 + 2);
+  } else if (kind === "research_board") {
+    ctx.fillStyle = "#0F1E36";
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = "#38BDF8";
+    ctx.lineWidth = 3;
+    const pts: [number, number][] = [
+      [74, 70],
+      [192, 54],
+      [304, 86],
+      [130, 152],
+      [258, 162],
+    ];
+    for (let i = 0; i < pts.length; i++) {
+      const next = pts[(i + 1) % pts.length];
+      ctx.beginPath();
+      ctx.moveTo(pts[i][0], pts[i][1]);
+      ctx.lineTo(next[0], next[1]);
+      ctx.stroke();
+    }
+    pts.forEach(([x, y], idx) => {
+      ctx.fillStyle = idx % 2 === 0 ? "#38BDF8" : "#F59E0B";
+      ctx.beginPath();
+      ctx.arc(x, y, 13, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  } else if (kind === "competition_board") {
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = "#CBD5E1";
+    ctx.lineWidth = 4;
+    ctx.strokeRect(4, 4, w - 8, h - 8);
+    ctx.fillStyle = "#1D4ED8";
+    ctx.fillRect(22, 24, 96, 30);
+    ctx.fillRect(22, 86, 96, 30);
+    ctx.fillRect(22, 148, 96, 30);
+    ctx.fillStyle = "#F59E0B";
+    ctx.fillRect(256, 86, 104, 34);
+    ctx.strokeStyle = "#64748B";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(118, 39);
+    ctx.lineTo(188, 39);
+    ctx.lineTo(188, 102);
+    ctx.lineTo(256, 102);
+    ctx.moveTo(118, 101);
+    ctx.lineTo(188, 101);
+    ctx.moveTo(118, 163);
+    ctx.lineTo(188, 163);
+    ctx.lineTo(188, 102);
+    ctx.stroke();
   }
 
   const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(5, 3);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
-  cachedOakTexture = tex;
+  cachedSigns[kind] = tex;
   return tex;
 }
 
 /**
- * Procedural soft woven pastel zone carpet / stone tile texture (100% offline).
+ * Rich themed architectural room floor textures matching each department's personality.
  */
-export function getZoneCarpetTexture(zone: CarpetZoneKind): THREE.CanvasTexture | null {
-  if (cachedCarpets[zone]) return cachedCarpets[zone]!;
-  const res = createCanvas(256, 256);
+export function getRoomFloorTexture(kind: RoomFloorPatternKind): THREE.CanvasTexture | null {
+  if (cachedFloors[kind]) return cachedFloors[kind]!;
+  const res = makeCanvas(256, 256);
   if (!res) return null;
   const [canvas, ctx] = res;
 
-  const palette: Record<CarpetZoneKind, { base: string; weave: string; accent: string }> = {
-    admin: {
-      base: "#EBF2FA",
-      weave: "rgba(37, 99, 235, 0.045)",
-      accent: "rgba(15, 41, 66, 0.035)",
-    },
-    creative: {
-      base: "#FBF4E9",
-      weave: "rgba(184, 125, 0, 0.05)",
-      accent: "rgba(146, 64, 14, 0.03)",
-    },
-    storage: {
-      base: "#EDF1F5",
-      weave: "rgba(71, 85, 105, 0.05)",
-      accent: "rgba(15, 23, 42, 0.04)",
-    },
-    control: {
-      base: "#EFF4FB",
-      weave: "rgba(29, 78, 216, 0.05)",
-      accent: "rgba(184, 125, 0, 0.04)",
-    },
+  const styles: Record<
+    RoomFloorPatternKind,
+    { bg: string; line: string; mode: "grid" | "plank" | "dot" }
+  > = {
+    dark_grid: { bg: "#123442", line: "rgba(56, 189, 248, 0.14)", mode: "grid" },
+    light_grid: { bg: "#E5E9F0", line: "rgba(100, 116, 139, 0.16)", mode: "grid" },
+    emerald_grid: { bg: "#1E6648", line: "rgba(134, 239, 172, 0.14)", mode: "grid" },
+    olive_plank: { bg: "#C8C398", line: "rgba(110, 96, 56, 0.16)", mode: "plank" },
+    purple_dot: { bg: "#241E46", line: "rgba(192, 132, 252, 0.2)", mode: "dot" },
+    sage_plank: { bg: "#D4DFC2", line: "rgba(100, 120, 82, 0.16)", mode: "plank" },
+    mint_tile: { bg: "#BCE0E4", line: "rgba(14, 116, 144, 0.14)", mode: "grid" },
+    espresso_wood: { bg: "#64533E", line: "rgba(38, 28, 18, 0.22)", mode: "plank" },
   };
 
-  const p = palette[zone];
-  ctx.fillStyle = p.base;
+  const s = styles[kind];
+  ctx.fillStyle = s.bg;
   ctx.fillRect(0, 0, 256, 256);
 
-  if (zone === "storage") {
-    // Clean architectural stone tile grid
-    ctx.strokeStyle = p.accent;
+  if (s.mode === "grid") {
+    ctx.strokeStyle = s.line;
     ctx.lineWidth = 2;
-    for (let i = 0; i <= 256; i += 64) {
+    for (let i = 0; i <= 256; i += 32) {
       ctx.beginPath();
       ctx.moveTo(i, 0);
       ctx.lineTo(i, 256);
@@ -132,148 +311,31 @@ export function getZoneCarpetTexture(zone: CarpetZoneKind): THREE.CanvasTexture 
       ctx.lineTo(256, i);
       ctx.stroke();
     }
-  } else {
-    // Soft woven textile pattern
-    ctx.fillStyle = p.weave;
-    for (let y = 0; y < 256; y += 8) {
-      for (let x = 0; x < 256; x += 8) {
-        if (((x + y) / 8) % 2 === 0) {
-          ctx.fillRect(x, y, 4, 4);
-        }
-      }
-    }
-    ctx.strokeStyle = p.accent;
-    ctx.lineWidth = 1;
-    for (let i = 0; i < 256; i += 32) {
+  } else if (s.mode === "plank") {
+    ctx.strokeStyle = s.line;
+    ctx.lineWidth = 2;
+    for (let y = 0; y < 256; y += 32) {
       ctx.beginPath();
-      ctx.moveTo(0, i);
-      ctx.lineTo(256, i);
+      ctx.moveTo(0, y);
+      ctx.lineTo(256, y);
       ctx.stroke();
+    }
+  } else {
+    ctx.fillStyle = s.line;
+    for (let y = 16; y < 256; y += 32) {
+      for (let x = 16; x < 256; x += 32) {
+        ctx.beginPath();
+        ctx.arc(x, y, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
   }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(2, 2);
+  tex.repeat.set(3, 3);
   tex.colorSpace = THREE.SRGBColorSpace;
-  cachedCarpets[zone] = tex;
-  return tex;
-}
-
-/**
- * Procedural miniature UI texture for desktop/console monitors inside rooms.
- */
-export function getScreenUiTexture(kind: ScreenUiKind): THREE.CanvasTexture | null {
-  if (cachedScreens[kind]) return cachedScreens[kind]!;
-  const res = createCanvas(256, 144);
-  if (!res) return null;
-  const [canvas, ctx] = res;
-
-  // Clean light-studio desktop frame
-  ctx.fillStyle = "#F8FAFC";
-  ctx.fillRect(0, 0, 256, 144);
-
-  // Top app bar
-  ctx.fillStyle = "#0F2942";
-  ctx.fillRect(0, 0, 256, 20);
-  ctx.fillStyle = "#38BDF8";
-  ctx.fillRect(10, 7, 36, 6);
-  ctx.fillStyle = "#F59E0B";
-  ctx.fillRect(216, 7, 28, 6);
-
-  if (kind === "finance") {
-    // Spreadsheet rows + rising bar chart
-    ctx.fillStyle = "#E2E8F0";
-    for (let r = 0; r < 5; r++) {
-      ctx.fillRect(10, 30 + r * 18, 128, 10);
-    }
-    ctx.fillStyle = "#16A34A";
-    ctx.fillRect(10, 120, 128, 12);
-    const bars = [34, 58, 46, 76, 62];
-    const barColors = ["#2563EB", "#0EA5E9", "#16A34A", "#D97706", "#1D4ED8"];
-    bars.forEach((h, i) => {
-      ctx.fillStyle = barColors[i];
-      ctx.fillRect(154 + i * 18, 126 - h, 12, h);
-    });
-  } else if (kind === "document") {
-    // Official Vietnamese document layout
-    ctx.fillStyle = "#FFFFFF";
-    ctx.fillRect(24, 26, 208, 110);
-    ctx.strokeStyle = "#CBD5E1";
-    ctx.strokeRect(24, 26, 208, 110);
-    ctx.fillStyle = "#1E3A5F";
-    ctx.fillRect(80, 36, 96, 8);
-    ctx.fillStyle = "#94A3B8";
-    for (let i = 0; i < 6; i++) {
-      ctx.fillRect(38, 54 + i * 12, i === 5 ? 110 : 180, 5);
-    }
-  } else if (kind === "design") {
-    // Editorial poster mockup preview
-    ctx.fillStyle = "#FAF9F6";
-    ctx.fillRect(16, 26, 96, 110);
-    ctx.fillStyle = "#0F2942";
-    ctx.fillRect(22, 32, 84, 24);
-    ctx.fillStyle = "#B87D00";
-    ctx.fillRect(22, 64, 48, 36);
-    ctx.fillStyle = "#1E293B";
-    ctx.fillRect(78, 104, 24, 24);
-    // Color swatches right side
-    ["#0F2942", "#1D4ED8", "#B87D00", "#16A34A"].forEach((c, idx) => {
-      ctx.fillStyle = c;
-      ctx.fillRect(128, 30 + idx * 26, 112, 18);
-    });
-  } else if (kind === "reviewer") {
-    // 2-tier audit checklist
-    ctx.fillStyle = "#DBEAFE";
-    ctx.fillRect(12, 28, 110, 104);
-    ctx.fillStyle = "#FEF3C7";
-    ctx.fillRect(134, 28, 110, 104);
-    for (let i = 0; i < 4; i++) {
-      ctx.fillStyle = "#16A34A";
-      ctx.fillRect(20, 40 + i * 22, 12, 12);
-      ctx.fillStyle = "#334155";
-      ctx.fillRect(38, 42 + i * 22, 74, 8);
-
-      ctx.fillStyle = "#D97706";
-      ctx.fillRect(142, 40 + i * 22, 12, 12);
-      ctx.fillStyle = "#334155";
-      ctx.fillRect(160, 42 + i * 22, 74, 8);
-    }
-  } else if (kind === "orchestrator") {
-    // Hub-and-spoke graph map
-    ctx.strokeStyle = "#2563EB";
-    ctx.lineWidth = 3;
-    const nodes: [number, number][] = [
-      [48, 52],
-      [48, 112],
-      [208, 52],
-      [208, 112],
-    ];
-    nodes.forEach(([nx, ny]) => {
-      ctx.beginPath();
-      ctx.moveTo(128, 82);
-      ctx.lineTo(nx, ny);
-      ctx.stroke();
-      ctx.fillStyle = "#16A34A";
-      ctx.beginPath();
-      ctx.arc(nx, ny, 12, 0, Math.PI * 2);
-      ctx.fill();
-    });
-    ctx.fillStyle = "#1D4ED8";
-    ctx.beginPath();
-    ctx.arc(128, 82, 18, 0, Math.PI * 2);
-    ctx.fill();
-  } else {
-    ctx.fillStyle = "#CBD5E1";
-    ctx.fillRect(16, 32, 92, 96);
-    ctx.fillStyle = "#E2E8F0";
-    ctx.fillRect(120, 32, 120, 42);
-    ctx.fillRect(120, 84, 120, 44);
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  cachedScreens[kind] = tex;
+  cachedFloors[kind] = tex;
   return tex;
 }

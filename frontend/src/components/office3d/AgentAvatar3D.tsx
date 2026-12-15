@@ -91,7 +91,7 @@ export function AgentAvatar3D({
   const bodyOpacity = isSkipped ? 0.45 : 1;
 
   return (
-    <group position={[position[0], 0, position[2]]} rotation={[0, rotationY, 0]}>
+    <group position={[position[0], 0, position[2]]} rotation={[0, rotationY, 0]} scale={1.35}>
       <group ref={rootRef} position={[0, baseY, 0]}>
         {/* Rounded Studio Torso (Capsule) */}
         <mesh position={[0, 0.24, 0]} castShadow>

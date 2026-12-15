@@ -6,23 +6,21 @@ import { RoundedBox } from "@react-three/drei";
 import type * as THREE from "three";
 import type { RoomId, RoomStatus } from "@/lib/types";
 import { AgentAvatar3D } from "./AgentAvatar3D";
-import { getScreenUiTexture, type ScreenUiKind } from "./textures";
+import { getSignageTexture } from "./textures";
 
 interface RoomFurnitureProps {
   roomId: RoomId;
   status: RoomStatus;
-  accentHex: string;
 }
 
-const WOOD_LIGHT = "#E2CCB0";
-const WOOD_MID = "#C4A47C";
-const DESK_WHITE = "#FAFBFD";
-const FRAME_SILVER = "#CBD5E1";
-const SERVER_LIGHT = "#E2E8F0";
-const SLATE_SOFT = "#334155";
-const CHAIR_NAVY = "#1E3A5F";
+const WOOD_OAK = "#A66A2E";
+const WOOD_LIGHT = "#D7B98E";
+const DESK_WHITE = "#F8FAFC";
+const SLATE_DARK = "#1E293B";
+const SERVER_SILVER = "#CBD5E1";
+const SERVER_STEEL = "#94A3B8";
 
-export function StudioPlant({
+export function MiniTree({
   position,
   scale = 1,
 }: {
@@ -31,711 +29,336 @@ export function StudioPlant({
 }) {
   return (
     <group position={position} scale={scale}>
-      {/* White Ceramic Pot */}
-      <mesh position={[0, 0.14, 0]} castShadow receiveShadow>
-        <cylinderGeometry args={[0.16, 0.12, 0.28, 16]} />
-        <meshStandardMaterial color="#FAF9F6" roughness={0.42} />
-      </mesh>
-      {/* Rim accent */}
-      <mesh position={[0, 0.27, 0]}>
-        <torusGeometry args={[0.155, 0.015, 8, 18]} />
-        <meshStandardMaterial color="#E2E8F0" roughness={0.35} />
-      </mesh>
-      {/* Soil */}
-      <mesh position={[0, 0.25, 0]}>
-        <cylinderGeometry args={[0.135, 0.135, 0.03, 14]} />
-        <meshStandardMaterial color="#6B4F3B" roughness={0.9} />
-      </mesh>
-      {/* Multi-layered Low-Poly Foliage */}
-      <mesh position={[0, 0.44, 0]} castShadow>
-        <dodecahedronGeometry args={[0.2, 0]} />
-        <meshStandardMaterial color="#4D7C5B" roughness={0.78} />
-      </mesh>
-      <mesh position={[-0.1, 0.56, 0.06]} castShadow>
-        <dodecahedronGeometry args={[0.14, 0]} />
-        <meshStandardMaterial color="#659B72" roughness={0.75} />
-      </mesh>
-      <mesh position={[0.11, 0.52, -0.06]} castShadow>
-        <dodecahedronGeometry args={[0.13, 0]} />
-        <meshStandardMaterial color="#588B66" roughness={0.75} />
-      </mesh>
-    </group>
-  );
-}
-
-function WarmDeskLamp({
-  position,
-  lit,
-}: {
-  position: [number, number, number];
-  lit: boolean;
-}) {
-  return (
-    <group position={position}>
-      <mesh position={[0, 0.02, 0]} castShadow>
-        <cylinderGeometry args={[0.07, 0.08, 0.04, 12]} />
-        <meshStandardMaterial color="#B87D00" metalness={0.45} roughness={0.35} />
-      </mesh>
-      <mesh position={[0, 0.16, -0.02]} rotation={[0.18, 0, 0]} castShadow>
-        <cylinderGeometry args={[0.015, 0.015, 0.28, 8]} />
-        <meshStandardMaterial color="#B87D00" metalness={0.45} roughness={0.35} />
-      </mesh>
-      <mesh position={[0, 0.29, 0.05]} rotation={[0.45, 0, 0]} castShadow>
-        <coneGeometry args={[0.09, 0.11, 14]} />
-        <meshStandardMaterial color="#FAF9F6" roughness={0.35} />
-      </mesh>
-      <mesh position={[0, 0.25, 0.06]}>
-        <sphereGeometry args={[0.036, 10, 10]} />
-        <meshStandardMaterial
-          color="#FEF08A"
-          emissive="#FDE68A"
-          emissiveIntensity={lit ? 1.4 : 0.35}
-          toneMapped={!lit}
-        />
-      </mesh>
-    </group>
-  );
-}
-
-function DeskUnit({
-  position = [0, 0, 0],
-  width = 1.45,
-  depth = 0.72,
-  screenCount = 1,
-  screenKind = "generic",
-  active = false,
-  uniformColor = "#0F4C81",
-  status = "idle",
-  showAvatar = true,
-  showLamp = true,
-}: {
-  position?: [number, number, number];
-  width?: number;
-  depth?: number;
-  screenCount?: number;
-  screenKind?: ScreenUiKind;
-  active?: boolean;
-  uniformColor?: string;
-  status?: RoomStatus;
-  showAvatar?: boolean;
-  showLamp?: boolean;
-}) {
-  const screenTex = useMemo(() => getScreenUiTexture(screenKind), [screenKind]);
-
-  return (
-    <group position={position}>
-      {/* Warm Light Desk Tabletop */}
-      <RoundedBox
-        args={[width, 0.075, depth]}
-        radius={0.02}
-        smoothness={2}
-        position={[0, 0.44, 0]}
-        castShadow
-        receiveShadow
-      >
-        <meshStandardMaterial color={DESK_WHITE} roughness={0.38} />
+      <RoundedBox args={[0.34, 0.3, 0.34]} radius={0.03} position={[0, 0.15, 0]} castShadow>
+        <meshStandardMaterial color="#B45309" roughness={0.65} />
       </RoundedBox>
-      {/* Warm Oak Legs */}
-      {[-width / 2 + 0.11, width / 2 - 0.11].map((lx, idx) => (
-        <mesh key={idx} position={[lx, 0.21, 0]} castShadow>
-          <boxGeometry args={[0.07, 0.42, depth - 0.14]} />
-          <meshStandardMaterial color={WOOD_MID} roughness={0.58} />
-        </mesh>
-      ))}
-
-      {/* Monitors with procedural miniature UI texture */}
-      {screenCount === 1 ? (
-        <group position={[0, 0.66, -0.15]}>
-          <RoundedBox args={[0.64, 0.35, 0.038]} radius={0.015} castShadow>
-            <meshStandardMaterial color={SLATE_SOFT} roughness={0.35} />
-          </RoundedBox>
-          <mesh position={[0, 0, 0.022]}>
-            <planeGeometry args={[0.58, 0.29]} />
-            <meshStandardMaterial
-              map={screenTex ?? undefined}
-              color={screenTex ? "#FFFFFF" : "#E2E8F0"}
-              emissive="#FFFFFF"
-              emissiveMap={screenTex ?? undefined}
-              emissiveIntensity={active ? 0.52 : 0.16}
-              roughness={0.22}
-            />
-          </mesh>
-          <mesh position={[0, -0.18, -0.02]}>
-            <boxGeometry args={[0.08, 0.12, 0.05]} />
-            <meshStandardMaterial color={FRAME_SILVER} metalness={0.3} roughness={0.35} />
-          </mesh>
-        </group>
-      ) : (
-        [-0.31, 0.31].map((sx, idx) => (
-          <group
-            key={idx}
-            position={[sx, 0.65, -0.15]}
-            rotation={[0, idx === 0 ? 0.14 : -0.14, 0]}
-          >
-            <RoundedBox args={[0.54, 0.32, 0.038]} radius={0.015} castShadow>
-              <meshStandardMaterial color={SLATE_SOFT} roughness={0.35} />
-            </RoundedBox>
-            <mesh position={[0, 0, 0.022]}>
-              <planeGeometry args={[0.48, 0.26]} />
-              <meshStandardMaterial
-                map={screenTex ?? undefined}
-                color={screenTex ? "#FFFFFF" : "#E2E8F0"}
-                emissive="#FFFFFF"
-                emissiveMap={screenTex ?? undefined}
-                emissiveIntensity={active ? 0.55 : 0.16}
-                roughness={0.22}
-              />
-            </mesh>
-          </group>
-        ))
-      )}
-
-      {/* Warm Gooseneck Desk Lamp */}
-      {showLamp && (
-        <WarmDeskLamp position={[width / 2 - 0.18, 0.48, -0.18]} lit={active} />
-      )}
-
-      {/* Handcrafted Desk Details: Slim Keyboard, Mouse Pad & Ceramic Coffee Mug */}
-      <mesh position={[-0.04, 0.485, 0.1]}>
-        <boxGeometry args={[0.38, 0.014, 0.13]} />
-        <meshStandardMaterial color="#CBD5E1" roughness={0.4} metalness={0.2} />
+      <mesh position={[0, 0.36, 0]} castShadow>
+        <cylinderGeometry args={[0.04, 0.05, 0.22, 8]} />
+        <meshStandardMaterial color="#78350F" roughness={0.8} />
       </mesh>
-      <mesh position={[0.28, 0.483, 0.1]}>
-        <boxGeometry args={[0.14, 0.008, 0.14]} />
-        <meshStandardMaterial color="#334155" roughness={0.7} />
+      <mesh position={[0, 0.62, 0]} scale={[1.15, 0.82, 1.15]} castShadow>
+        <sphereGeometry args={[0.28, 14, 12]} />
+        <meshStandardMaterial color="#4D8B31" roughness={0.72} />
       </mesh>
-      <mesh position={[-width / 2 + 0.2, 0.515, 0.14]} castShadow>
-        <cylinderGeometry args={[0.036, 0.032, 0.075, 12]} />
-        <meshStandardMaterial color="#FFFFFF" roughness={0.3} />
+      <mesh position={[0.08, 0.72, 0.04]} scale={[0.9, 0.7, 0.9]} castShadow>
+        <sphereGeometry args={[0.18, 12, 10]} />
+        <meshStandardMaterial color="#65A30D" roughness={0.7} />
       </mesh>
-      <mesh position={[-width / 2 + 0.2, 0.548, 0.14]}>
-        <cylinderGeometry args={[0.028, 0.028, 0.01, 10]} />
-        <meshStandardMaterial color="#7C4A26" roughness={0.4} />
-      </mesh>
-
-      {/* Ergonomic Office Chair */}
-      <group position={[0, 0, 0.48]}>
-        <RoundedBox args={[0.42, 0.065, 0.38]} radius={0.025} position={[0, 0.25, 0]} castShadow>
-          <meshStandardMaterial color={CHAIR_NAVY} roughness={0.62} />
-        </RoundedBox>
-        <RoundedBox args={[0.38, 0.3, 0.065]} radius={0.025} position={[0, 0.41, 0.17]} castShadow>
-          <meshStandardMaterial color={CHAIR_NAVY} roughness={0.62} />
-        </RoundedBox>
-        <mesh position={[0, 0.125, 0]}>
-          <cylinderGeometry args={[0.038, 0.038, 0.23, 10]} />
-          <meshStandardMaterial color={FRAME_SILVER} metalness={0.4} roughness={0.3} />
-        </mesh>
-        <mesh position={[0, 0.025, 0]}>
-          <cylinderGeometry args={[0.19, 0.19, 0.035, 12]} />
-          <meshStandardMaterial color={SLATE_SOFT} />
-        </mesh>
-      </group>
-
-      {/* Seated Mini AI Agent */}
-      {showAvatar && (
-        <AgentAvatar3D
-          position={[0, 0, 0.42]}
-          rotationY={Math.PI}
-          uniformColor={uniformColor}
-          status={status}
-          seated
-        />
-      )}
     </group>
   );
 }
 
-export function RoomFurniture({ roomId, status, accentHex }: RoomFurnitureProps) {
-  const active = status === "running" || status === "reviewing" || status === "completed";
-  const crystalRef = useRef<THREE.Mesh>(null);
+/** Animated QC Conveyor Belt with 3 colorful document dossiers gliding through orange scanner ring */
+function ReviewerConveyor({ status }: { status: RoomStatus }) {
+  const pkgRefs = useRef<(THREE.Group | null)[]>([]);
   const ringRef = useRef<THREE.Mesh>(null);
-  const orchTex = useMemo(() => getScreenUiTexture("orchestrator"), []);
+  const beamRef = useRef<THREE.Mesh>(null);
+  const isReviewing = status === "reviewing";
+  const isDone = status === "completed";
+  const isEscalated = status === "escalated";
+
+  const bannerTex = useMemo(() => getSignageTexture("reviewer_banner"), []);
+
+  const conveyorPackets = [
+    { color: "#2563EB", accent: "#93C5FD", label: "doc" },
+    { color: "#10B981", accent: "#6EE7B7", label: "fin" },
+    { color: "#EC4899", accent: "#F9A8D4", label: "des" },
+    { color: "#2563EB", accent: "#93C5FD", label: "doc2" },
+    { color: "#10B981", accent: "#6EE7B7", label: "fin2" },
+  ];
 
   useFrame((state) => {
     const t = state.clock.getElapsedTime();
-    if (crystalRef.current) {
-      crystalRef.current.position.y = 0.72 + Math.sin(t * 2.0) * 0.045;
-      crystalRef.current.rotation.y = t * 0.65;
+    const speed = isReviewing ? 1.85 : isDone ? 0.65 : 0.32;
+    for (let i = 0; i < conveyorPackets.length; i++) {
+      const grp = pkgRefs.current[i];
+      if (!grp) continue;
+      const u = (t * speed * 0.13 + i * 0.2) % 1;
+      grp.position.x = -5.6 + u * 9.8;
+      grp.position.y = 0.54 + Math.sin(t * 5 + i) * 0.012;
     }
     if (ringRef.current) {
-      ringRef.current.rotation.z = t * 0.45;
+      ringRef.current.rotation.x = isReviewing ? Math.sin(t * 6) * 0.12 : 0;
+    }
+    if (beamRef.current) {
+      beamRef.current.scale.y = isReviewing ? 0.85 + Math.sin(t * 10) * 0.15 : 0.01;
+    }
+  });
+
+  return (
+    <group>
+      {/* Framed Gold Banner: NGÀY GIỜ · ĐỊA ĐIỂM · KINH PHÍ */}
+      <mesh position={[-3.3, 0.82, -1.66]}>
+        <planeGeometry args={[5.4, 0.96]} />
+        <meshStandardMaterial
+          map={bannerTex ?? undefined}
+          emissive="#FFFBEB"
+          emissiveMap={bannerTex ?? undefined}
+          emissiveIntensity={0.3}
+        />
+      </mesh>
+
+      {/* Giant Glowing Green & Red QC Traffic Indicator Lights mounted vertically on Back Wall */}
+      <mesh position={[2.35, 0.9, -1.66]} rotation={[Math.PI / 2, 0, 0]}>
+        <cylinderGeometry args={[0.26, 0.26, 0.08, 24]} />
+        <meshStandardMaterial
+          color="#22C55E"
+          emissive="#22C55E"
+          emissiveIntensity={isDone ? 1.9 : 1.05}
+          toneMapped={false}
+        />
+      </mesh>
+      <mesh position={[3.15, 0.9, -1.66]} rotation={[Math.PI / 2, 0, 0]}>
+        <cylinderGeometry args={[0.26, 0.26, 0.08, 24]} />
+        <meshStandardMaterial
+          color="#EF4444"
+          emissive="#EF4444"
+          emissiveIntensity={isEscalated ? 2.1 : 1.0}
+          toneMapped={false}
+        />
+      </mesh>
+
+      {/* Long Sleek White QC Conveyor Track */}
+      <RoundedBox args={[12.8, 0.44, 1.32]} radius={0.04} position={[-0.2, 0.22, 0.18]} castShadow receiveShadow>
+        <meshStandardMaterial color="#F1F5F9" roughness={0.35} />
+      </RoundedBox>
+      <mesh position={[-0.2, 0.45, 0.18]} receiveShadow>
+        <boxGeometry args={[12.4, 0.02, 0.94]} />
+        <meshStandardMaterial color="#E2E8F0" roughness={0.5} />
+      </mesh>
+
+      {/* Colorful Gliding Dossier Blocks (Blue Plan, Emerald Budget, Pink Poster) */}
+      {conveyorPackets.map((pkt, idx) => (
+        <group
+          key={pkt.label}
+          ref={(el) => {
+            pkgRefs.current[idx] = el;
+          }}
+          position={[-5.2 + idx * 2.1, 0.54, 0.18]}
+        >
+          <RoundedBox args={[0.74, 0.18, 0.6]} radius={0.03} castShadow>
+            <meshStandardMaterial
+              color={pkt.color}
+              emissive={pkt.color}
+              emissiveIntensity={isReviewing ? 0.65 : 0.22}
+              roughness={0.32}
+            />
+          </RoundedBox>
+          <mesh position={[0, 0.1, 0]}>
+            <boxGeometry args={[0.52, 0.03, 0.36]} />
+            <meshStandardMaterial color={pkt.accent} />
+          </mesh>
+        </group>
+      ))}
+
+      {/* Iconic Glowing Orange Scanner Ring (Tier 1 -> Tier 2 Portal) */}
+      <mesh
+        ref={ringRef}
+        position={[2.55, 0.84, 0.18]}
+        rotation={[0, Math.PI / 2, 0]}
+        castShadow
+      >
+        <torusGeometry args={[0.48, 0.08, 16, 32]} />
+        <meshStandardMaterial
+          color="#F97316"
+          emissive="#EA580C"
+          emissiveIntensity={isReviewing ? 2.2 : 1.1}
+          toneMapped={false}
+        />
+      </mesh>
+      {/* Active Vertical Laser Scan Sheet inside Ring */}
+      <mesh ref={beamRef} position={[2.55, 0.84, 0.18]}>
+        <boxGeometry args={[0.04, 0.78, 0.82]} />
+        <meshStandardMaterial
+          color="#FDBA74"
+          emissive="#F97316"
+          emissiveIntensity={1.6}
+          transparent
+          opacity={isReviewing ? 0.45 : 0}
+          toneMapped={false}
+        />
+      </mesh>
+
+      {/* Flagged Red Error Block + Red Inspection Target Outline */}
+      <RoundedBox args={[0.48, 0.44, 0.48]} radius={0.03} position={[4.55, 0.66, 0.18]} castShadow>
+        <meshStandardMaterial
+          color="#DC2626"
+          emissive="#EF4444"
+          emissiveIntensity={isEscalated ? 1.5 : 0.25}
+          toneMapped={!isEscalated}
+        />
+      </RoundedBox>
+      <mesh position={[5.45, 0.47, 0.18]} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[0.32, 0.38, 4]} />
+        <meshStandardMaterial color="#DC2626" side={2} />
+      </mesh>
+
+      {/* Standing AI Reviewer Agent supervising the Orange Scanner Gate */}
+      <AgentAvatar3D
+        position={[1.35, 0, 1.18]}
+        rotationY={Math.PI}
+        uniformColor="#EA580C"
+        status={status}
+        seated={false}
+      />
+
+      <MiniTree position={[6.9, 0, 0.85]} scale={0.9} />
+    </group>
+  );
+}
+
+export function RoomFurniture({ roomId, status }: RoomFurnitureProps) {
+  const isRunning = status === "running";
+  const active = isRunning || status === "reviewing" || status === "completed";
+  const holoRef = useRef<THREE.Mesh>(null);
+  const trophyRef = useRef<THREE.Mesh>(null);
+  const workFloatRef = useRef<THREE.Group>(null);
+
+  const orchTex = useMemo(() => getSignageTexture("orchestrator"), []);
+  const finTex = useMemo(() => getSignageTexture("finance_chart"), []);
+  const mediaTex = useMemo(() => getSignageTexture("media_neon"), []);
+  const onAirTex = useMemo(() => getSignageTexture("on_air"), []);
+  const recTex = useMemo(() => getSignageTexture("video_rec"), []);
+  const jsonTex = useMemo(() => getSignageTexture("json_holo"), []);
+  const posterTex = useMemo(() => getSignageTexture("poster_art"), []);
+  const blueprintTex = useMemo(() => getSignageTexture("blueprint_grid"), []);
+  const researchTex = useMemo(() => getSignageTexture("research_board"), []);
+  const compTex = useMemo(() => getSignageTexture("competition_board"), []);
+
+  useFrame((state) => {
+    const t = state.clock.getElapsedTime();
+    if (holoRef.current) {
+      holoRef.current.rotation.z = t * 0.8;
+      const s = 1 + Math.sin(t * 3.0) * 0.08;
+      holoRef.current.scale.set(s, s, 1);
+    }
+    if (trophyRef.current) {
+      trophyRef.current.rotation.y = t * 0.7;
+      trophyRef.current.position.y = 0.84 + Math.sin(t * 2.2) * 0.04;
+    }
+    if (workFloatRef.current) {
+      workFloatRef.current.position.y = Math.sin(t * 3.4) * 0.05;
     }
   });
 
   switch (roomId) {
-    case "orchestrator":
+    case "template_repo":
       return (
         <group>
-          {/* Elevated Warm Marble & Oak Command Dais */}
-          <mesh position={[0, 0.07, 0.15]} receiveShadow castShadow>
-            <cylinderGeometry args={[1.48, 1.6, 0.14, 32]} />
-            <meshStandardMaterial color="#FAF9F6" roughness={0.38} />
-          </mesh>
-          <mesh position={[0, 0.145, 0.15]} receiveShadow>
-            <cylinderGeometry args={[1.38, 1.4, 0.02, 32]} />
-            <meshStandardMaterial color={WOOD_LIGHT} roughness={0.62} />
-          </mesh>
-          {/* Central Command Console */}
-          <mesh position={[0, 0.42, 0.15]} castShadow receiveShadow>
-            <cylinderGeometry args={[0.72, 0.62, 0.5, 24]} />
-            <meshStandardMaterial color={DESK_WHITE} roughness={0.3} />
-          </mesh>
-          {/* Glowing Holographic Planning Ring */}
-          <mesh ref={ringRef} position={[0, 0.7, 0.15]} rotation={[-Math.PI / 2, 0, 0]}>
-            <ringGeometry args={[0.38, 0.52, 32]} />
-            <meshStandardMaterial
-              color={accentHex}
-              emissive={accentHex}
-              emissiveIntensity={status === "running" ? 1.35 : 0.4}
-              toneMapped={status !== "running"}
-              side={2}
-            />
-          </mesh>
-          {/* Floating Core Diamond */}
-          <mesh ref={crystalRef} position={[0, 0.88, 0.15]} castShadow>
-            <octahedronGeometry args={[0.16, 0]} />
-            <meshStandardMaterial
-              color="#1D4ED8"
-              emissive="#38BDF8"
-              emissiveIntensity={status === "running" ? 1.3 : 0.45}
-              toneMapped={status !== "running"}
-              roughness={0.2}
-              metalness={0.25}
-            />
-          </mesh>
-          {/* Curved Panoramic Topology Displays */}
-          {[-0.98, 0, 0.98].map((x, idx) => (
-            <group
-              key={idx}
-              position={[x, 0.88, -1.08 + Math.abs(x) * 0.18]}
-              rotation={[0, -x * 0.28, 0]}
-            >
-              <RoundedBox args={[0.84, 0.52, 0.05]} radius={0.02} castShadow>
-                <meshStandardMaterial color={SLATE_SOFT} roughness={0.32} />
+          {/* Bright Silver-Steel Filing & Template Server Cabinets along Back Wall */}
+          {[-2.1, -1.25, -0.4, 0.45, 1.3, 2.15].map((cx, idx) => (
+            <group key={idx} position={[cx, 0, -1.52]}>
+              <RoundedBox args={[0.74, 1.18, 0.62]} radius={0.03} position={[0, 0.59, 0]} castShadow>
+                <meshStandardMaterial color={SERVER_SILVER} roughness={0.34} metalness={0.22} />
               </RoundedBox>
-              <mesh position={[0, 0, 0.03]}>
-                <planeGeometry args={[0.76, 0.44]} />
-                <meshStandardMaterial
-                  map={orchTex ?? undefined}
-                  color="#FFFFFF"
-                  emissive="#FFFFFF"
-                  emissiveMap={orchTex ?? undefined}
-                  emissiveIntensity={active ? 0.5 : 0.18}
-                />
-              </mesh>
-            </group>
-          ))}
-          {/* Standing Orchestrator AI Agent */}
-          <AgentAvatar3D
-            position={[0, 0.14, 1.02]}
-            rotationY={Math.PI}
-            uniformColor="#1D4ED8"
-            status={status}
-            seated={false}
-          />
-          <StudioPlant position={[-1.75, 0, -1.28]} scale={0.9} />
-          <StudioPlant position={[1.75, 0, -1.28]} scale={0.9} />
-        </group>
-      );
-
-    case "reviewer":
-      return (
-        <group>
-          {/* Tier 1 Python Arch (Academic Cobalt) */}
-          <group position={[-0.78, 0, -0.72]}>
-            <mesh position={[0, 0.5, 0]} castShadow>
-              <boxGeometry args={[0.13, 1.0, 0.14]} />
-              <meshStandardMaterial color="#1D4ED8" roughness={0.35} />
-            </mesh>
-            <mesh position={[1.56, 0.5, 0]} castShadow>
-              <boxGeometry args={[0.13, 1.0, 0.14]} />
-              <meshStandardMaterial color="#1D4ED8" roughness={0.35} />
-            </mesh>
-            <RoundedBox args={[1.74, 0.13, 0.16]} radius={0.03} position={[0.78, 1.02, 0]} castShadow>
-              <meshStandardMaterial
-                color="#1D4ED8"
-                emissive="#3B82F6"
-                emissiveIntensity={status === "reviewing" ? 1.2 : 0.12}
-                toneMapped={status !== "reviewing"}
-              />
-            </RoundedBox>
-          </group>
-          {/* Tier 2 LLM Arch (Warm Academic Gold) */}
-          <group position={[-0.78, 0, -0.25]}>
-            <mesh position={[0, 0.46, 0]} castShadow>
-              <boxGeometry args={[0.11, 0.92, 0.12]} />
-              <meshStandardMaterial color="#B87D00" roughness={0.35} />
-            </mesh>
-            <mesh position={[1.56, 0.46, 0]} castShadow>
-              <boxGeometry args={[0.11, 0.92, 0.12]} />
-              <meshStandardMaterial color="#B87D00" roughness={0.35} />
-            </mesh>
-            <RoundedBox args={[1.7, 0.11, 0.14]} radius={0.03} position={[0.78, 0.94, 0]} castShadow>
-              <meshStandardMaterial
-                color="#B87D00"
-                emissive="#F59E0B"
-                emissiveIntensity={status === "reviewing" ? 1.2 : 0.12}
-                toneMapped={status !== "reviewing"}
-              />
-            </RoundedBox>
-          </group>
-          <DeskUnit
-            position={[0, 0, 0.58]}
-            width={1.65}
-            depth={0.66}
-            screenCount={2}
-            screenKind="reviewer"
-            active={active || status === "escalated"}
-            uniformColor="#C2410C"
-            status={status}
-          />
-          <StudioPlant position={[-1.72, 0, 1.1]} scale={0.85} />
-        </group>
-      );
-
-    case "document":
-      return (
-        <group>
-          <DeskUnit
-            position={[-0.22, 0, 0.25]}
-            width={1.52}
-            depth={0.72}
-            screenCount={1}
-            screenKind="document"
-            active={active}
-            uniformColor="#0F4C81"
-            status={status}
-          />
-          {/* Crisp Paper Stack */}
-          <mesh position={[-0.72, 0.51, 0.28]} castShadow>
-            <boxGeometry args={[0.24, 0.06, 0.32]} />
-            <meshStandardMaterial color="#FFFFFF" roughness={0.4} />
-          </mesh>
-          {/* Warm Oak Filing Cabinet */}
-          <RoundedBox args={[0.58, 1.12, 0.48]} radius={0.025} position={[1.22, 0.56, -0.82]} castShadow>
-            <meshStandardMaterial color={WOOD_LIGHT} roughness={0.52} />
-          </RoundedBox>
-          {[0.28, 0.6, 0.92].map((y, idx) => (
-            <mesh key={idx} position={[1.22, y, -0.57]}>
-              <boxGeometry args={[0.38, 0.035, 0.03]} />
-              <meshStandardMaterial color="#B87D00" metalness={0.35} roughness={0.35} />
-            </mesh>
-          ))}
-          {/* Wall Dossier Shelf */}
-          <RoundedBox args={[1.1, 0.56, 0.26]} radius={0.02} position={[-0.75, 0.6, -1.28]} castShadow>
-            <meshStandardMaterial color={WOOD_MID} roughness={0.55} />
-          </RoundedBox>
-          {[-1.08, -0.88, -0.68, -0.48].map((x, idx) => (
-            <mesh key={idx} position={[x, 0.7, -1.23]}>
-              <boxGeometry args={[0.12, 0.34, 0.2]} />
-              <meshStandardMaterial color={idx % 2 === 0 ? "#1D4ED8" : "#0F2942"} />
-            </mesh>
-          ))}
-          {/* Framed University Charter Plaque on Back Wall */}
-          <group position={[0.42, 0.58, -1.78]}>
-            <mesh>
-              <boxGeometry args={[0.58, 0.36, 0.03]} />
-              <meshStandardMaterial color={WOOD_MID} roughness={0.5} />
-            </mesh>
-            <mesh position={[0, 0, 0.018]}>
-              <planeGeometry args={[0.5, 0.28]} />
-              <meshStandardMaterial color="#FAF9F6" />
-            </mesh>
-            <mesh position={[0, 0.07, 0.021]}>
-              <planeGeometry args={[0.36, 0.05]} />
-              <meshStandardMaterial color="#0F2942" />
-            </mesh>
-          </group>
-          <StudioPlant position={[1.45, 0, 1.12]} scale={0.78} />
-        </group>
-      );
-
-    case "finance":
-      return (
-        <group>
-          <DeskUnit
-            position={[-0.28, 0, 0.28]}
-            width={1.55}
-            depth={0.72}
-            screenCount={2}
-            screenKind="finance"
-            active={active || status === "escalated"}
-            uniformColor="#0F766E"
-            status={status}
-          />
-          {/* 3D Budget KPI Bar Chart Display Pedestal */}
-          <group position={[1.18, 0, -0.68]}>
-            <RoundedBox args={[0.85, 0.42, 0.6]} radius={0.03} position={[0, 0.21, 0]} castShadow>
-              <meshStandardMaterial color="#FAF9F6" roughness={0.4} />
-            </RoundedBox>
-            {[
-              { x: -0.24, h: 0.28, c: "#1D4ED8" },
-              { x: -0.08, h: 0.46, c: "#0EA5E9" },
-              { x: 0.08, h: 0.38, c: "#16A34A" },
-              { x: 0.24, h: 0.56, c: "#D97706" },
-            ].map((bar, idx) => (
-              <mesh key={idx} position={[bar.x, 0.42 + bar.h / 2, 0]} castShadow>
-                <boxGeometry args={[0.11, bar.h, 0.14]} />
-                <meshStandardMaterial color={bar.c} roughness={0.32} />
-              </mesh>
-            ))}
-          </group>
-          {/* Sleek Light-Metallic Accounting Vault */}
-          <RoundedBox args={[0.52, 0.62, 0.46]} radius={0.03} position={[-1.25, 0.31, -0.95]} castShadow>
-            <meshStandardMaterial color={SERVER_LIGHT} metalness={0.25} roughness={0.35} />
-          </RoundedBox>
-          <StudioPlant position={[1.45, 0, 1.15]} scale={0.75} />
-        </group>
-      );
-
-    case "design":
-      return (
-        <group>
-          <DeskUnit
-            position={[-0.38, 0, 0.28]}
-            width={1.45}
-            depth={0.7}
-            screenCount={2}
-            screenKind="design"
-            active={active}
-            uniformColor="#B45309"
-            status={status}
-          />
-          {/* Upright Editorial Poster Display Easel */}
-          <group position={[1.1, 0, -0.35]} rotation={[0, -0.38, 0]}>
-            <mesh position={[-0.24, 0.52, 0]} rotation={[0.15, 0, 0.08]} castShadow>
-              <boxGeometry args={[0.055, 1.1, 0.055]} />
-              <meshStandardMaterial color={WOOD_MID} />
-            </mesh>
-            <mesh position={[0.24, 0.52, 0]} rotation={[0.15, 0, -0.08]} castShadow>
-              <boxGeometry args={[0.055, 1.1, 0.055]} />
-              <meshStandardMaterial color={WOOD_MID} />
-            </mesh>
-            <RoundedBox
-              args={[0.78, 0.96, 0.055]}
-              radius={0.02}
-              position={[0, 0.72, 0.04]}
-              rotation={[-0.14, 0, 0]}
-              castShadow
-            >
-              <meshStandardMaterial color="#FAF9F6" roughness={0.35} />
-            </RoundedBox>
-            <mesh position={[0, 0.98, 0.08]} rotation={[-0.14, 0, 0]}>
-              <planeGeometry args={[0.64, 0.16]} />
-              <meshStandardMaterial color="#0F2942" />
-            </mesh>
-            <mesh position={[-0.12, 0.68, 0.08]} rotation={[-0.14, 0, 0]}>
-              <planeGeometry args={[0.36, 0.28]} />
-              <meshStandardMaterial color="#B87D00" />
-            </mesh>
-            <mesh position={[0.2, 0.44, 0.08]} rotation={[-0.14, 0, 0]}>
-              <planeGeometry args={[0.16, 0.16]} />
-              <meshStandardMaterial color="#1E293B" />
-            </mesh>
-          </group>
-          {/* Mini 3-Poster Studio Gallery Triptych on Back Wall */}
-          {[-0.55, 0, 0.55].map((px, idx) => (
-            <group key={idx} position={[px, 0.56, -1.78]}>
-              <mesh>
-                <boxGeometry args={[0.38, 0.46, 0.03]} />
-                <meshStandardMaterial color={WOOD_MID} roughness={0.5} />
-              </mesh>
-              <mesh position={[0, 0, 0.018]}>
-                <planeGeometry args={[0.32, 0.4]} />
-                <meshStandardMaterial color={["#FAF9F6", "#EFF6FF", "#0F2942"][idx]} />
-              </mesh>
-              <mesh position={[0, 0.08, 0.022]}>
-                <planeGeometry args={[0.24, 0.1]} />
-                <meshStandardMaterial color={["#0F2942", "#1D4ED8", "#B87D00"][idx]} />
-              </mesh>
-            </group>
-          ))}
-          <StudioPlant position={[-1.48, 0, -1.15]} scale={0.8} />
-        </group>
-      );
-
-    case "research":
-      return (
-        <group>
-          <DeskUnit
-            position={[0.25, 0, 0.32]}
-            width={1.32}
-            depth={0.68}
-            screenCount={1}
-            screenKind="document"
-            active={active}
-            uniformColor="#0369A1"
-            status={status}
-            showLamp={false}
-          />
-          {[-1.12, -0.5].map((bx, idx) => (
-            <group key={idx} position={[bx, 0, -1.06]}>
-              <RoundedBox args={[0.56, 1.18, 0.34]} radius={0.02} position={[0, 0.59, 0]} castShadow>
-                <meshStandardMaterial color={WOOD_LIGHT} roughness={0.55} />
-              </RoundedBox>
-              {[0.3, 0.64, 0.96].map((by, j) => (
-                <mesh key={j} position={[0, by, 0.08]}>
-                  <boxGeometry args={[0.46, 0.2, 0.2]} />
-                  <meshStandardMaterial color={["#1E3A5F", "#B87D00", "#0F766E"][(idx + j) % 3]} />
+              {[0.3, 0.64, 0.96].map((dy, j) => (
+                <mesh key={j} position={[0, dy, 0.32]}>
+                  <boxGeometry args={[0.52, 0.042, 0.03]} />
+                  <meshStandardMaterial
+                    color={j === 2 ? "#0EA5E9" : "#F8FAFC"}
+                    emissive={j === 2 ? "#38BDF8" : "#000000"}
+                    emissiveIntensity={j === 2 ? 1.0 : 0}
+                    toneMapped={j !== 2}
+                  />
                 </mesh>
               ))}
             </group>
           ))}
-        </group>
-      );
-
-    case "competition":
-      return (
-        <group>
-          <mesh position={[-0.1, 0.4, 0.25]} castShadow>
-            <cylinderGeometry args={[0.64, 0.64, 0.075, 24]} />
-            <meshStandardMaterial color={DESK_WHITE} />
-          </mesh>
-          <mesh position={[-0.1, 0.2, 0.25]}>
-            <cylinderGeometry args={[0.09, 0.22, 0.38, 16]} />
-            <meshStandardMaterial color={WOOD_MID} />
-          </mesh>
-          <RoundedBox args={[1.45, 0.86, 0.06]} radius={0.02} position={[0, 0.76, -1.12]} castShadow>
-            <meshStandardMaterial color="#FFFFFF" roughness={0.28} />
+          {/* Central Sorting Table with Colorful Categorized Template Blocks */}
+          <RoundedBox args={[2.9, 0.42, 1.4]} radius={0.04} position={[-0.2, 0.21, 0.52]} castShadow receiveShadow>
+            <meshStandardMaterial color="#E2E8F0" roughness={0.42} />
           </RoundedBox>
-          <mesh position={[-0.34, 0.8, -1.07]}>
-            <planeGeometry args={[0.42, 0.32]} />
-            <meshStandardMaterial color="#DBEAFE" />
-          </mesh>
-          <mesh position={[0.3, 0.8, -1.07]}>
-            <planeGeometry args={[0.48, 0.32]} />
-            <meshStandardMaterial color="#FEF3C7" />
-          </mesh>
-          <AgentAvatar3D
-            position={[-0.1, 0, 0.92]}
-            rotationY={Math.PI}
-            uniformColor="#0F4C81"
-            status={status}
-            seated={false}
-          />
-        </group>
-      );
-
-    case "media":
-      return (
-        <group>
-          <DeskUnit
-            position={[-0.22, 0, 0.26]}
-            width={1.38}
-            depth={0.68}
-            screenCount={1}
-            screenKind="generic"
-            active={active}
-            uniformColor="#BE185D"
-            status={status}
-            showLamp={false}
-          />
-          <group position={[1.08, 0, -0.45]}>
-            <mesh position={[0, 0.5, 0]} castShadow>
-              <cylinderGeometry args={[0.028, 0.045, 1.0, 10]} />
-              <meshStandardMaterial color={FRAME_SILVER} metalness={0.4} roughness={0.3} />
-            </mesh>
-            <mesh position={[0, 1.06, 0]} rotation={[0, -0.45, 0]}>
-              <torusGeometry args={[0.21, 0.032, 12, 24]} />
-              <meshStandardMaterial
-                color="#FFFFFF"
-                emissive="#FEF3C7"
-                emissiveIntensity={active ? 1.25 : 0.35}
-                toneMapped={!active}
-              />
-            </mesh>
-          </group>
-        </group>
-      );
-
-    case "video":
-      return (
-        <group>
-          <DeskUnit
-            position={[0, 0, 0.28]}
-            width={1.52}
-            depth={0.68}
-            screenCount={2}
-            screenKind="design"
-            active={active}
-            uniformColor="#B45309"
-            status={status}
-            showLamp={false}
-          />
-          {[-0.85, -0.28, 0.28, 0.85].map((ax, idx) => (
-            <RoundedBox
-              key={idx}
-              args={[0.44, 0.62, 0.07]}
-              radius={0.02}
-              position={[ax, 0.72, -1.32]}
-              castShadow
-            >
-              <meshStandardMaterial color={idx % 2 === 0 ? "#CBD5E1" : "#94A3B8"} roughness={0.82} />
+          {[
+            { x: -0.95, c: "#EF4444" },
+            { x: -0.35, c: "#F59E0B" },
+            { x: 0.25, c: "#10B981" },
+            { x: 0.85, c: "#0EA5E9" },
+          ].map((b, idx) => (
+            <RoundedBox key={idx} args={[0.48, 0.34, 0.58]} radius={0.03} position={[b.x, 0.58, 0.48]} castShadow>
+              <meshStandardMaterial color={b.c} roughness={0.35} />
             </RoundedBox>
           ))}
+          <MiniTree position={[2.25, 0, 1.2]} scale={0.78} />
         </group>
       );
 
-    case "spatial":
+    case "orchestrator":
       return (
         <group>
-          <RoundedBox args={[1.82, 0.1, 1.18]} radius={0.03} position={[0, 0.45, 0.05]} castShadow receiveShadow>
-            <meshStandardMaterial color={WOOD_LIGHT} roughness={0.48} />
+          {/* Giant Glowing Wall Display: ĐIỀU PHỐI */}
+          <mesh position={[0, 0.84, -1.96]}>
+            <planeGeometry args={[5.4, 1.2]} />
+            <meshStandardMaterial
+              map={orchTex ?? undefined}
+              emissive="#38BDF8"
+              emissiveMap={orchTex ?? undefined}
+              emissiveIntensity={isRunning ? 1.4 : 0.75}
+              toneMapped={false}
+            />
+          </mesh>
+          {/* Sleek Long White Oval Command Table */}
+          <RoundedBox args={[4.4, 0.46, 1.55]} radius={0.22} smoothness={4} position={[0, 0.23, 0.25]} castShadow receiveShadow>
+            <meshStandardMaterial color="#F1F5F9" roughness={0.28} />
           </RoundedBox>
-          <mesh position={[0, 0.22, 0.05]}>
-            <boxGeometry args={[1.5, 0.42, 0.9]} />
-            <meshStandardMaterial color={DESK_WHITE} />
+          {/* Glowing Blue Holographic Core Orb & Ring */}
+          <mesh ref={holoRef} position={[0, 0.48, 0.25]} rotation={[-Math.PI / 2, 0, 0]}>
+            <ringGeometry args={[0.38, 0.58, 32]} />
+            <meshStandardMaterial
+              color="#38BDF8"
+              emissive="#38BDF8"
+              emissiveIntensity={isRunning ? 2.1 : 1.1}
+              toneMapped={false}
+              side={2}
+            />
           </mesh>
-          <mesh position={[0, 0.56, -0.3]} castShadow>
-            <boxGeometry args={[1.1, 0.11, 0.26]} />
-            <meshStandardMaterial color="#0F2942" />
+          <mesh position={[0, 0.68, 0.25]}>
+            <sphereGeometry args={[0.22, 20, 20]} />
+            <meshStandardMaterial
+              color="#60A5FA"
+              emissive="#3B82F6"
+              emissiveIntensity={isRunning ? 2.1 : 1.15}
+              toneMapped={false}
+            />
           </mesh>
-          {[0.02, 0.2, 0.38].map((rz, idx) => (
-            <group key={idx}>
-              <mesh position={[-0.4, 0.54, rz]}>
-                <boxGeometry args={[0.52, 0.075, 0.11]} />
-                <meshStandardMaterial color="#2563EB" />
-              </mesh>
-              <mesh position={[0.4, 0.54, rz]}>
-                <boxGeometry args={[0.52, 0.075, 0.11]} />
-                <meshStandardMaterial color="#2563EB" />
-              </mesh>
-            </group>
-          ))}
+          {/* Prominent Standing Orchestrator AI Agent */}
           <AgentAvatar3D
-            position={[0, 0, 1.0]}
-            rotationY={Math.PI}
-            uniformColor="#B45309"
+            position={[-2.65, 0, 0.65]}
+            rotationY={Math.PI * 0.42}
+            uniformColor="#2563EB"
+            status={status}
+            seated={false}
+          />
+          <AgentAvatar3D
+            position={[2.65, 0, 0.65]}
+            rotationY={-Math.PI * 0.42}
+            uniformColor="#0EA5E9"
             status={status}
             seated={false}
           />
         </group>
       );
 
-    case "template_repo":
+    case "event_brief_store":
       return (
         <group>
-          {/* Sleek White-Silver pgvector Server Racks (NO pitch-black boxes!) */}
-          {[-0.95, 0, 0.95].map((rx, idx) => (
-            <group key={idx} position={[rx, 0, -0.15]}>
-              {/* Brushed Silver-White Outer Chassis */}
-              <RoundedBox args={[0.66, 1.14, 0.56]} radius={0.035} position={[0, 0.57, 0]} castShadow>
-                <meshStandardMaterial color={SERVER_LIGHT} roughness={0.32} metalness={0.22} />
+          {/* 3 Sleek Silver-Steel Server Towers with Glowing Cyan & Violet LED Strips */}
+          {[-2.2, -0.95, 0.3].map((sx, idx) => (
+            <group key={idx} position={[sx, 0, -1.25]}>
+              <RoundedBox args={[0.96, 1.48, 0.92]} radius={0.04} position={[0, 0.74, 0]} castShadow>
+                <meshStandardMaterial color={SERVER_STEEL} roughness={0.34} metalness={0.25} />
               </RoundedBox>
-              {/* Soft Slate Front Faceplate */}
-              <RoundedBox args={[0.54, 0.96, 0.04]} radius={0.015} position={[0, 0.56, 0.275]}>
-                <meshStandardMaterial color="#CBD5E1" roughness={0.38} metalness={0.18} />
+              <RoundedBox args={[0.82, 1.32, 0.05]} radius={0.02} position={[0, 0.74, 0.45]}>
+                <meshStandardMaterial color="#E2E8F0" roughness={0.3} />
               </RoundedBox>
-              {/* Thin Glowing Blue / Emerald LED Status Strips */}
-              {[0.3, 0.56, 0.82].map((ly, j) => {
-                const ledColor = idx === 1 ? "#0EA5E9" : "#10B981";
+              {[0.32, 0.56, 0.8, 1.04, 1.24].map((ly, j) => {
+                const c = j % 2 === 0 ? "#06B6D4" : "#8B5CF6";
                 return (
-                  <mesh key={j} position={[0, ly, 0.3]}>
-                    <boxGeometry args={[0.42, 0.036, 0.02]} />
+                  <mesh key={j} position={[0, ly, 0.49]}>
+                    <boxGeometry args={[0.68, 0.036, 0.02]} />
                     <meshStandardMaterial
-                      color={ledColor}
-                      emissive={ledColor}
-                      emissiveIntensity={active ? 1.35 : 0.65}
+                      color={c}
+                      emissive={c}
+                      emissiveIntensity={active ? 1.5 : 0.85}
                       toneMapped={false}
                     />
                   </mesh>
@@ -743,97 +366,484 @@ export function RoomFurniture({ roomId, status, accentHex }: RoomFurnitureProps)
               })}
             </group>
           ))}
-          <StudioPlant position={[-1.78, 0, 0.88]} scale={0.78} />
+          {/* Iconic Glowing Violet { JSON } Pedestal */}
+          <RoundedBox args={[2.1, 0.44, 1.25]} radius={0.05} position={[1.45, 0.22, 0.65]} castShadow>
+            <meshStandardMaterial
+              color="#7C3AED"
+              emissive="#7C3AED"
+              emissiveIntensity={active ? 0.65 : 0.25}
+              roughness={0.3}
+            />
+          </RoundedBox>
+          <mesh position={[1.45, 0.86, 0.65]} rotation={[0, 0.25, 0]}>
+            <boxGeometry args={[1.95, 0.76, 0.08]} />
+            <meshStandardMaterial
+              map={jsonTex ?? undefined}
+              emissive="#DDD6FE"
+              emissiveMap={jsonTex ?? undefined}
+              emissiveIntensity={active ? 1.05 : 0.55}
+              toneMapped={!active}
+            />
+          </mesh>
+          <MiniTree position={[2.85, 0, -1.2]} scale={0.85} />
         </group>
       );
 
-    case "event_brief_store":
+    case "document":
       return (
         <group>
-          {/* Warm Oak & Alabaster Architectural Pedestal (NO dark block!) */}
-          <RoundedBox args={[1.5, 0.22, 1.05]} radius={0.04} position={[0, 0.11, 0]} castShadow>
-            <meshStandardMaterial color={WOOD_LIGHT} roughness={0.5} />
+          {/* Iconic Tall Rainbow-Colored Bookshelf along Back Wall */}
+          <group position={[-0.75, 0, -1.9]}>
+            <RoundedBox args={[2.85, 1.45, 0.52]} radius={0.03} position={[0, 0.725, 0]} castShadow>
+              <meshStandardMaterial color="#6D3F1C" roughness={0.62} />
+            </RoundedBox>
+            {[0.28, 0.64, 1.0, 1.3].map((sy, rowIdx) => (
+              <group key={rowIdx}>
+                {[-1.18, -0.92, -0.66, -0.4, -0.14, 0.12, 0.38, 0.64, 0.9, 1.16].map((bx, colIdx) => {
+                  const colors = ["#DC2626", "#2563EB", "#16A34A", "#EAB308", "#9333EA", "#EA580C"];
+                  return (
+                    <mesh key={colIdx} position={[bx, sy, 0.16]}>
+                      <boxGeometry args={[0.2, 0.26, 0.28]} />
+                      <meshStandardMaterial color={colors[(rowIdx * 3 + colIdx) % colors.length]} roughness={0.42} />
+                    </mesh>
+                  );
+                })}
+              </group>
+            ))}
+          </group>
+          {/* Warm Oak Admin Desk 1 with White Paper Stacks */}
+          <RoundedBox args={[1.75, 0.56, 0.88]} radius={0.03} position={[-1.05, 0.28, 0.88]} castShadow receiveShadow>
+            <meshStandardMaterial color={WOOD_OAK} roughness={0.55} />
           </RoundedBox>
-          <RoundedBox args={[1.24, 0.18, 0.84]} radius={0.03} position={[0, 0.3, 0]} castShadow>
-            <meshStandardMaterial color="#FAF9F6" roughness={0.3} />
+          <mesh position={[-1.32, 0.65, 0.86]} castShadow>
+            <boxGeometry args={[0.42, 0.18, 0.36]} />
+            <meshStandardMaterial color="#FFFFFF" />
+          </mesh>
+          {/* Warm Oak Admin Desk 2 + Live Glowing White-Blue Dossier Workpiece when running */}
+          <RoundedBox args={[1.65, 0.56, 0.86]} radius={0.03} position={[1.1, 0.28, 0.05]} castShadow receiveShadow>
+            <meshStandardMaterial color={WOOD_OAK} roughness={0.55} />
           </RoundedBox>
-          {/* Translucent Glass Showcase Case */}
-          <mesh position={[0, 0.78, 0]}>
-            <boxGeometry args={[1.08, 0.76, 0.72]} />
-            <meshPhysicalMaterial
-              color="#DBEAFE"
-              transparent
-              opacity={0.32}
-              roughness={0.08}
-              metalness={0.08}
-              clearcoat={1}
-              clearcoatRoughness={0.06}
-            />
+          <group ref={workFloatRef}>
+            <RoundedBox args={[0.56, 0.14, 0.46]} radius={0.02} position={[0.92, isRunning ? 0.78 : 0.64, 0.05]} castShadow>
+              <meshStandardMaterial
+                color="#EFF6FF"
+                emissive="#3B82F6"
+                emissiveIntensity={isRunning ? 1.3 : 0.1}
+                toneMapped={!isRunning}
+              />
+            </RoundedBox>
+            <mesh position={[0.92, isRunning ? 0.87 : 0.73, 0.05]}>
+              <boxGeometry args={[0.42, 0.025, 0.28]} />
+              <meshStandardMaterial color="#2563EB" emissive="#60A5FA" emissiveIntensity={isRunning ? 1.2 : 0.2} />
+            </mesh>
+          </group>
+          <mesh position={[1.55, 0.59, 0.14]}>
+            <cylinderGeometry args={[0.12, 0.12, 0.04, 16]} />
+            <meshStandardMaterial color="#DC2626" emissive="#EF4444" emissiveIntensity={0.45} />
           </mesh>
-          {/* Slow-Rotating Blue & Gold EventBrief Crystal Core */}
-          <mesh ref={crystalRef} position={[0, 0.72, 0]} castShadow>
-            <octahedronGeometry args={[0.24, 0]} />
-            <meshStandardMaterial
-              color={active ? "#2563EB" : "#94A3B8"}
-              emissive={active ? "#F59E0B" : "#64748B"}
-              emissiveIntensity={active ? 1.15 : 0.2}
-              toneMapped={!active}
-              metalness={0.35}
-              roughness={0.2}
-            />
-          </mesh>
-          <StudioPlant position={[1.75, 0, 0.88]} scale={0.78} />
+          {/* Prominent AI Document Agent clearly visible in front of desk */}
+          <AgentAvatar3D
+            position={[1.05, 0, 1.18]}
+            rotationY={Math.PI}
+            uniformColor="#1D4ED8"
+            status={status}
+            seated={false}
+          />
+          <MiniTree position={[1.85, 0, -1.65]} scale={0.8} />
         </group>
       );
+
+    case "finance":
+      return (
+        <group>
+          {/* Giant Glowing Rising Emerald Bar Chart Wallboard */}
+          <mesh position={[-0.55, 0.82, -2.26]}>
+            <planeGeometry args={[4.4, 1.38]} />
+            <meshStandardMaterial
+              map={finTex ?? undefined}
+              emissive="#DCFCE7"
+              emissiveMap={finTex ?? undefined}
+              emissiveIntensity={active ? 0.8 : 0.38}
+            />
+          </mesh>
+          {/* Sleek White Accounting Workstations */}
+          {[-1.55, 0.95].map((dx, idx) => (
+            <group key={idx} position={[dx, 0, idx === 0 ? 0.68 : 0.05]}>
+              <RoundedBox args={[1.85, 0.52, 0.88]} radius={0.03} position={[0, 0.26, 0]} castShadow receiveShadow>
+                <meshStandardMaterial color={DESK_WHITE} roughness={0.32} />
+              </RoundedBox>
+              {[-0.44, 0.44].map((mx, j) => (
+                <RoundedBox key={j} args={[0.64, 0.38, 0.06]} radius={0.02} position={[mx, 0.74, -0.22]} castShadow>
+                  <meshStandardMaterial
+                    color={SLATE_DARK}
+                    emissive={active ? "#22C55E" : "#000000"}
+                    emissiveIntensity={active ? 0.3 : 0}
+                  />
+                </RoundedBox>
+              ))}
+            </group>
+          ))}
+          {/* Live Glowing Rising 3D Bar Chart Workpiece on Desk when running */}
+          <group ref={workFloatRef} position={[0.95, 0.56, 0.22]}>
+            {[
+              { x: -0.32, h: 0.22, c: "#38BDF8" },
+              { x: -0.1, h: 0.36, c: "#22C55E" },
+              { x: 0.12, h: 0.48, c: "#10B981" },
+              { x: 0.34, h: 0.32, c: "#FACC15" },
+            ].map((bar, idx) => (
+              <mesh key={idx} position={[bar.x, bar.h / 2, 0]} castShadow>
+                <boxGeometry args={[0.14, bar.h, 0.14]} />
+                <meshStandardMaterial
+                  color={bar.c}
+                  emissive={bar.c}
+                  emissiveIntensity={isRunning ? 1.35 : 0.35}
+                  toneMapped={!isRunning}
+                />
+              </mesh>
+            ))}
+          </group>
+          {/* Bright Silver-Steel Finance Safe Vault */}
+          <RoundedBox args={[1.05, 1.08, 1.02]} radius={0.05} position={[2.15, 0.54, -1.45]} castShadow>
+            <meshStandardMaterial color={SERVER_STEEL} metalness={0.32} roughness={0.35} />
+          </RoundedBox>
+          <mesh position={[2.15, 0.54, -0.92]}>
+            <torusGeometry args={[0.16, 0.035, 10, 20]} />
+            <meshStandardMaterial color="#F8FAFC" metalness={0.6} roughness={0.25} />
+          </mesh>
+          {/* Prominent AI Finance Agent clearly visible in front of desk */}
+          <AgentAvatar3D
+            position={[-1.45, 0, 1.58]}
+            rotationY={Math.PI}
+            uniformColor="#059669"
+            status={status}
+            seated={false}
+          />
+        </group>
+      );
+
+    case "design":
+      return (
+        <group>
+          {/* Iconic 7-Color Rainbow Pantone Swatch Wall */}
+          {["#EF4444", "#F97316", "#FACC15", "#10B981", "#06B6D4", "#8B5CF6", "#EC4899"].map(
+            (color, idx) => (
+              <mesh key={color} position={[-2.25 + idx * 0.58, 0.72, -2.24]} castShadow>
+                <boxGeometry args={[0.46, 1.24, 0.08]} />
+                <meshStandardMaterial color={color} roughness={0.35} />
+              </mesh>
+            )
+          )}
+          {/* Iconic Vibrant POSTER Display Easel — Glows brightly when Design Agent is running */}
+          <group position={[1.45, 0, -0.45]} rotation={[0, -0.35, 0]}>
+            <mesh position={[0, 0.35, 0]} castShadow>
+              <cylinderGeometry args={[0.055, 0.07, 0.72, 10]} />
+              <meshStandardMaterial color="#92400E" />
+            </mesh>
+            <RoundedBox args={[1.75, 1.28, 0.09]} radius={0.03} position={[0, 0.96, 0]} castShadow>
+              <meshStandardMaterial color="#92400E" roughness={0.5} />
+            </RoundedBox>
+            <mesh position={[0, 0.96, 0.052]}>
+              <planeGeometry args={[1.58, 1.12]} />
+              <meshStandardMaterial
+                map={posterTex ?? undefined}
+                emissive="#F472B6"
+                emissiveMap={posterTex ?? undefined}
+                emissiveIntensity={isRunning ? 1.45 : active ? 0.65 : 0.25}
+                toneMapped={!isRunning}
+              />
+            </mesh>
+          </group>
+          {/* Warm Golden Drafting Table + Glowing Poster Layout Draft */}
+          <RoundedBox args={[2.1, 0.54, 1.05]} radius={0.04} position={[-1.25, 0.27, 0.72]} castShadow receiveShadow>
+            <meshStandardMaterial color="#F3D078" roughness={0.48} />
+          </RoundedBox>
+          <group ref={workFloatRef}>
+            <mesh position={[-1.25, isRunning ? 0.68 : 0.57, 0.72]} rotation={[-Math.PI / 2, 0, 0.08]}>
+              <planeGeometry args={[1.02, 0.7]} />
+              <meshStandardMaterial
+                map={posterTex ?? undefined}
+                emissive="#EC4899"
+                emissiveMap={posterTex ?? undefined}
+                emissiveIntensity={isRunning ? 1.2 : 0.15}
+                toneMapped={!isRunning}
+              />
+            </mesh>
+          </group>
+          {/* Prominent AI Design Agent clearly visible */}
+          <AgentAvatar3D
+            position={[-1.15, 0, 1.65]}
+            rotationY={Math.PI}
+            uniformColor="#DB2777"
+            status={status}
+            seated={false}
+          />
+        </group>
+      );
+
+    case "research":
+      return (
+        <group>
+          <mesh position={[0, 0.84, -2.24]}>
+            <planeGeometry args={[3.1, 1.32]} />
+            <meshStandardMaterial
+              map={researchTex ?? undefined}
+              emissive="#38BDF8"
+              emissiveMap={researchTex ?? undefined}
+              emissiveIntensity={0.65}
+            />
+          </mesh>
+          <RoundedBox args={[2.2, 0.52, 0.96]} radius={0.03} position={[0, 0.26, 0.55]} castShadow>
+            <meshStandardMaterial color={WOOD_LIGHT} roughness={0.5} />
+          </RoundedBox>
+          <AgentAvatar3D
+            position={[0, 0, 1.48]}
+            rotationY={Math.PI}
+            uniformColor="#0284C7"
+            status={status}
+            seated={false}
+          />
+          <MiniTree position={[1.3, 0, -1.55]} scale={0.78} />
+        </group>
+      );
+
+    case "media":
+      return (
+        <group>
+          <mesh position={[-1.05, 0.72, -2.06]}>
+            <planeGeometry args={[2.2, 0.74]} />
+            <meshStandardMaterial
+              map={mediaTex ?? undefined}
+              emissive="#F472B6"
+              emissiveMap={mediaTex ?? undefined}
+              emissiveIntensity={1.2}
+              toneMapped={false}
+            />
+          </mesh>
+          <mesh position={[1.18, 0.96, -2.04]}>
+            <boxGeometry args={[1.42, 0.44, 0.08]} />
+            <meshStandardMaterial
+              map={onAirTex ?? undefined}
+              emissive="#EF4444"
+              emissiveMap={onAirTex ?? undefined}
+              emissiveIntensity={1.35}
+              toneMapped={false}
+            />
+          </mesh>
+          <group position={[-0.95, 0, 0.65]}>
+            <RoundedBox args={[2.1, 0.36, 0.96]} radius={0.06} position={[0, 0.18, 0]} castShadow>
+              <meshStandardMaterial color="#EC4899" roughness={0.65} />
+            </RoundedBox>
+            <RoundedBox args={[2.1, 0.56, 0.28]} radius={0.06} position={[0, 0.5, -0.36]} castShadow>
+              <meshStandardMaterial color="#F472B6" roughness={0.65} />
+            </RoundedBox>
+          </group>
+          <group position={[1.38, 0, -0.35]}>
+            <mesh position={[0, 0.5, 0]} castShadow>
+              <cylinderGeometry args={[0.04, 0.06, 1.0, 10]} />
+              <meshStandardMaterial color="#E2E8F0" />
+            </mesh>
+            <mesh position={[0, 1.08, 0]} rotation={[0, -0.45, 0]}>
+              <torusGeometry args={[0.38, 0.055, 16, 32]} />
+              <meshStandardMaterial
+                color="#FFFBEB"
+                emissive="#FEF08A"
+                emissiveIntensity={1.85}
+                toneMapped={false}
+              />
+            </mesh>
+          </group>
+          <mesh position={[1.95, 0.68, 0.25]} castShadow>
+            <boxGeometry args={[0.26, 0.46, 0.06]} />
+            <meshStandardMaterial color="#1E1B4B" emissive="#818CF8" emissiveIntensity={0.4} />
+          </mesh>
+          {/* Media Host AI Agent */}
+          <AgentAvatar3D
+            position={[0.75, 0, 1.25]}
+            rotationY={Math.PI * 0.8}
+            uniformColor="#A855F7"
+            status={status}
+            seated={false}
+          />
+        </group>
+      );
+
+    case "video":
+      return (
+        <group>
+          <mesh position={[-1.05, 0.72, -1.96]} castShadow>
+            <boxGeometry args={[3.4, 1.38, 0.12]} />
+            <meshStandardMaterial color="#22C55E" emissive="#16A34A" emissiveIntensity={0.22} roughness={0.6} />
+          </mesh>
+          <mesh position={[-2.7, 0.72, -0.45]} castShadow>
+            <boxGeometry args={[0.12, 1.38, 3.0]} />
+            <meshStandardMaterial color="#22C55E" emissive="#16A34A" emissiveIntensity={0.22} roughness={0.6} />
+          </mesh>
+          <mesh position={[1.75, 0.92, -2.02]}>
+            <boxGeometry args={[1.45, 0.66, 0.08]} />
+            <meshStandardMaterial
+              map={recTex ?? undefined}
+              emissive="#EF4444"
+              emissiveMap={recTex ?? undefined}
+              emissiveIntensity={1.25}
+              toneMapped={false}
+            />
+          </mesh>
+          {[-1.55, 0.35].map((lx, idx) => (
+            <group key={idx} position={[lx, 0, 0.55]}>
+              <mesh position={[0, 0.35, 0]}>
+                <cylinderGeometry args={[0.03, 0.04, 0.7, 8]} />
+                <meshStandardMaterial color="#94A3B8" />
+              </mesh>
+              <mesh position={[0, 0.72, 0]} rotation={[Math.PI / 2, 0, 0]}>
+                <cylinderGeometry args={[0.24, 0.24, 0.06, 16]} />
+                <meshStandardMaterial
+                  color="#FFFBEB"
+                  emissive="#FDE68A"
+                  emissiveIntensity={1.85}
+                  toneMapped={false}
+                />
+              </mesh>
+            </group>
+          ))}
+          <RoundedBox args={[0.58, 0.44, 0.44]} radius={0.04} position={[-0.6, 0.42, 0.7]} castShadow>
+            <meshStandardMaterial color="#0F172A" />
+          </RoundedBox>
+          <group position={[1.72, 0, 0.38]}>
+            <RoundedBox args={[1.75, 0.46, 0.84]} radius={0.03} position={[0, 0.23, 0]} castShadow>
+              <meshStandardMaterial color="#334155" />
+            </RoundedBox>
+            {["#38BDF8", "#FACC15", "#C084FC"].map((c, j) => (
+              <mesh key={j} position={[-0.5 + j * 0.5, 0.68, -0.14]}>
+                <boxGeometry args={[0.44, 0.36, 0.05]} />
+                <meshStandardMaterial color={c} emissive={c} emissiveIntensity={0.95} />
+              </mesh>
+            ))}
+          </group>
+          {/* Video Director AI Agent */}
+          <AgentAvatar3D
+            position={[1.7, 0, 1.38]}
+            rotationY={Math.PI}
+            uniformColor="#16A34A"
+            status={status}
+            seated={false}
+          />
+        </group>
+      );
+
+    case "spatial":
+      return (
+        <group>
+          <mesh position={[-0.25, 0.76, -2.06]}>
+            <planeGeometry args={[4.9, 1.38]} />
+            <meshStandardMaterial
+              map={blueprintTex ?? undefined}
+              emissive="#60A5FA"
+              emissiveMap={blueprintTex ?? undefined}
+              emissiveIntensity={0.42}
+            />
+          </mesh>
+          <RoundedBox args={[3.6, 0.5, 1.85]} radius={0.05} position={[-0.15, 0.25, 0.32]} castShadow receiveShadow>
+            <meshStandardMaterial color="#F1F5F9" roughness={0.35} />
+          </RoundedBox>
+          <mesh position={[-1.15, 0.74, -0.04]} castShadow>
+            <boxGeometry args={[0.68, 0.48, 0.58]} />
+            <meshStandardMaterial color="#CBD5E1" />
+          </mesh>
+          <mesh position={[-0.18, 0.84, -0.1]} castShadow>
+            <boxGeometry args={[0.72, 0.68, 0.62]} />
+            <meshStandardMaterial color="#E2E8F0" />
+          </mesh>
+          <mesh position={[0.85, 0.68, 0.0]} castShadow>
+            <boxGeometry args={[0.74, 0.36, 0.58]} />
+            <meshStandardMaterial color="#CBD5E1" />
+          </mesh>
+          <mesh position={[-0.15, 0.53, 0.68]}>
+            <boxGeometry args={[1.65, 0.05, 0.52]} />
+            <meshStandardMaterial color="#0EA5E9" emissive="#0EA5E9" emissiveIntensity={0.45} />
+          </mesh>
+          {/* Spatial Architect AI Agent */}
+          <AgentAvatar3D
+            position={[2.15, 0, 0.75]}
+            rotationY={-Math.PI * 0.65}
+            uniformColor="#2563EB"
+            status={status}
+            seated={false}
+          />
+        </group>
+      );
+
+    case "competition":
+      return (
+        <group>
+          <mesh position={[0, 0.82, -2.06]}>
+            <planeGeometry args={[3.1, 1.3]} />
+            <meshStandardMaterial map={compTex ?? undefined} />
+          </mesh>
+          <RoundedBox args={[2.1, 0.48, 1.0]} radius={0.04} position={[0, 0.24, 0.45]} castShadow>
+            <meshStandardMaterial color="#FAF9F6" />
+          </RoundedBox>
+          <AgentAvatar3D
+            position={[0, 0, 1.38]}
+            rotationY={Math.PI}
+            uniformColor="#D97706"
+            status={status}
+            seated={false}
+          />
+        </group>
+      );
+
+    case "reviewer":
+      return <ReviewerConveyor status={status} />;
 
     case "result_archive":
       return (
         <group>
-          {/* Warm Oak Archival Bookcases */}
-          {[-0.95, 0.95].map((sx, idx) => (
-            <group key={idx} position={[sx, 0, -0.35]}>
-              <RoundedBox args={[0.84, 1.06, 0.44]} radius={0.03} position={[0, 0.53, 0]} castShadow>
-                <meshStandardMaterial color={WOOD_LIGHT} roughness={0.52} />
-              </RoundedBox>
-              {[0.28, 0.58, 0.88].map((by, j) => (
-                <mesh key={j} position={[0, by, 0.08]}>
-                  <boxGeometry args={[0.66, 0.17, 0.26]} />
+          {/* Bright Silver-Steel Modular Archival Grid Cabinet (replaces dark pitch-black shell) */}
+          <group position={[-0.2, 0, -1.35]}>
+            <RoundedBox args={[4.85, 1.38, 0.58]} radius={0.04} position={[0, 0.69, 0]} castShadow>
+              <meshStandardMaterial color={SERVER_STEEL} roughness={0.34} metalness={0.22} />
+            </RoundedBox>
+            {Array.from({ length: 8 }).map((_, col) =>
+              [0.32, 0.68, 1.04].map((ry, row) => (
+                <mesh key={`${col}-${row}`} position={[-2.04 + col * 0.58, ry, 0.31]}>
+                  <planeGeometry args={[0.46, 0.26]} />
                   <meshStandardMaterial
-                    color={
-                      status === "completed"
-                        ? "#16A34A"
-                        : ["#1D4ED8", "#B87D00", "#64748B"][(idx + j) % 3]
-                    }
+                    color={status === "completed" ? "#BBF7D0" : "#F1F5F9"}
+                    emissive={status === "completed" ? "#22C55E" : "#38BDF8"}
+                    emissiveIntensity={status === "completed" ? 0.95 : 0.28}
                   />
                 </mesh>
-              ))}
-            </group>
-          ))}
-          {/* Glass Showcase Cabinet for Approved Official Bundle */}
-          <RoundedBox args={[0.68, 0.56, 0.58]} radius={0.03} position={[0, 0.28, 0.32]} castShadow>
-            <meshStandardMaterial color="#FAF9F6" roughness={0.32} />
+              ))
+            )}
+          </group>
+          {/* Glowing Golden Trophy / Official Seal Pedestal */}
+          <RoundedBox args={[0.92, 0.64, 0.92]} radius={0.04} position={[0.72, 0.32, 0.42]} castShadow>
+            <meshStandardMaterial color="#F8FAFC" roughness={0.3} />
           </RoundedBox>
-          <mesh position={[0, 0.78, 0.32]}>
-            <boxGeometry args={[0.58, 0.42, 0.48]} />
-            <meshPhysicalMaterial
-              color="#DCFCE7"
-              transparent
-              opacity={0.34}
-              roughness={0.08}
-              metalness={0.08}
-              clearcoat={1}
-              clearcoatRoughness={0.06}
+          <mesh ref={trophyRef} position={[0.72, 0.86, 0.42]} castShadow>
+            <octahedronGeometry args={[0.28, 0]} />
+            <meshStandardMaterial
+              color="#FACC15"
+              emissive="#F59E0B"
+              emissiveIntensity={status === "completed" ? 2.1 : 1.15}
+              toneMapped={false}
+              metalness={0.5}
+              roughness={0.2}
             />
           </mesh>
-          <mesh position={[0, 0.7, 0.32]}>
-            <cylinderGeometry args={[0.16, 0.16, 0.08, 20]} />
+          {/* Glowing Cyan-Glass Official Bundle Showcase Box */}
+          <RoundedBox args={[1.18, 0.42, 0.84]} radius={0.04} position={[-1.35, 0.21, 0.48]} castShadow>
+            <meshStandardMaterial color="#0F766E" roughness={0.35} />
+          </RoundedBox>
+          <RoundedBox args={[0.98, 0.22, 0.66]} radius={0.03} position={[-1.35, 0.5, 0.48]}>
             <meshStandardMaterial
-              color={status === "completed" ? "#10B981" : "#CBD5E1"}
-              emissive={status === "completed" ? "#10B981" : "#000000"}
-              emissiveIntensity={status === "completed" ? 1.35 : 0}
+              color="#99F6E4"
+              emissive="#2DD4BF"
+              emissiveIntensity={status === "completed" ? 1.35 : 0.55}
               toneMapped={status !== "completed"}
             />
-          </mesh>
+          </RoundedBox>
+          <MiniTree position={[2.35, 0, 0.92]} scale={0.78} />
         </group>
       );
   }
