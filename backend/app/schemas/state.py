@@ -27,6 +27,16 @@ def merge_artifacts(
         for item in incoming:
             key = (item.artifact_id, item.version)
             if key not in key_to_idx:
+                # Supersede older versions of the same artifact_type for this agent
+                for idx, prev in enumerate(existing):
+                    if (
+                        prev.artifact_type == item.artifact_type
+                        and prev.version < item.version
+                        and prev.is_latest
+                    ):
+                        existing[idx] = prev.model_copy(
+                            update={"is_latest": False, "superseded_by": item.artifact_id}
+                        )
                 key_to_idx[key] = len(existing)
                 existing.append(item)
             elif item.approved and not existing[key_to_idx[key]].approved:

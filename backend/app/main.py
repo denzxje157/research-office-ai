@@ -10,7 +10,12 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.runs import router as runs_router
 from app.core.config import Settings, get_settings
+from app.core.event_loop import configure_windows_event_loop
 from app.services.run_manager import RunManager
+
+# Ensure Windows uses SelectorEventLoop for psycopg3 async compatibility.
+# On Windows, launch uvicorn with: uvicorn app.main:app --reload --loop asyncio
+configure_windows_event_loop()
 
 
 def create_app(

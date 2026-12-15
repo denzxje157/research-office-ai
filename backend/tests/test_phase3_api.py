@@ -18,6 +18,7 @@ from pydantic import BaseModel
 from app.core.config import Settings
 from app.core.llm_client import LiteLLMClient
 from app.departments import create_default_registry
+from app.graph.checkpoint_serializer import build_checkpoint_serializer
 from app.main import create_app
 from app.schemas.common import ModelRole, RoomId, RoomStatus, WorkflowStatus
 from app.schemas.telemetry import TelemetryEvent
@@ -60,7 +61,7 @@ async def _make_test_manager(
         registry=create_default_registry(),
         artifact_storage=storage,
         template_repo=repo,
-        checkpointer=MemorySaver(),
+        checkpointer=MemorySaver(serde=build_checkpoint_serializer()),
         use_postgres_checkpointer=False,
         allow_db_fallback=True,
     )

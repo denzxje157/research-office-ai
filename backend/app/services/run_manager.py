@@ -6,7 +6,7 @@ import asyncio
 import json
 import logging
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -24,6 +24,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from app.core.config import Settings, get_settings
 from app.core.llm_client import LiteLLMClient, RunBudgetTracker
 from app.departments import DepartmentRegistry, create_default_registry, make_telemetry_event
+from app.graph.checkpoint_serializer import build_checkpoint_serializer
 from app.graph.workflow import (
     WorkflowDependencies,
     WorkflowGraphState,
@@ -104,9 +105,18 @@ class RunManager:
         use_postgres_checkpointer: bool = False,
         allow_db_fallback: bool = True,
         norms_path: Path | None = None,
+        on_event: Callable[[TelemetryEvent], None] | None = None,
     ) -> None:
         self.settings = settings or get_settings()
-        self.llm_client = llm_client or LiteLLMClient(self.settings)
+        self._live_room_statuses: dict[str, dict[str, RoomStatus]] = {}
+        self._last_errors: dict[str, str] = {}
+        self._on_event = on_event
+        self.llm_client = llm_client or LiteLLMClient(
+            self.settings,
+            on_error=self._record_llm_error,
+        )
+        if llm_client is not None and llm_client._on_error is None:
+            llm_client._on_error = self._record_llm_error
         self.registry = registry or create_default_registry()
         self.artifact_storage = artifact_storage or ArtifactStorage()
         self.template_repo = template_repo or TemplateRepository(
@@ -164,6 +174,7 @@ class RunManager:
             self._using_db_fallback = True
 
         # 2. Configure LangGraph checkpointer (injected > AsyncPostgresSaver > MemorySaver)
+        serde = build_checkpoint_serializer()
         if self._injected_checkpointer is not None:
             self._checkpointer = self._injected_checkpointer
         elif self._use_postgres_checkpointer:
@@ -175,11 +186,11 @@ class RunManager:
                 kwargs={"autocommit": True, "prepare_threshold": 0, "row_factory": dict_row},
             )
             await self._pg_pool.open()
-            pg_saver = AsyncPostgresSaver(self._pg_pool)
+            pg_saver = AsyncPostgresSaver(self._pg_pool, serde=serde)
             await pg_saver.setup()
             self._checkpointer = pg_saver
         else:
-            self._checkpointer = MemorySaver()
+            self._checkpointer = MemorySaver(serde=serde)
 
         deps = WorkflowDependencies(
             llm_client=self.llm_client,
@@ -210,8 +221,44 @@ class RunManager:
         await self.result_archive.close()
         await self.template_repo.close()
 
+    def _record_llm_error(self, info: dict[str, Any]) -> None:
+        run_id = str(info.get("run_id", ""))
+        if not run_id:
+            return
+        msg = (
+            f"[{info.get('role')}/{info.get('model')} attempt "
+            f"{info.get('attempt')}/{info.get('max_attempts')}] "
+            f"{info.get('error_type')}: {info.get('error')}"
+        )
+        self._last_errors[run_id] = msg
+        err_ev = make_telemetry_event(
+            run_id=run_id,
+            event_type="llm_call",
+            room_id=RoomId.ORCHESTRATOR,
+            status=RoomStatus.RUNNING,
+            message=f"Lỗi gọi LLM: {msg}",
+            model_name=str(info.get("model", "")) or None,
+            error=msg,
+        )
+        _append_events_jsonl(self.artifact_storage, run_id, [err_ev])
+        if self._on_event is not None:
+            self._on_event(err_ev)
+
+    def get_last_error(self, run_id: str) -> str | None:
+        """Return the most recent recorded LLM/runtime error for run_id, if any."""
+        return self._last_errors.get(run_id)
+
     def _broadcast_events(self, events: list[TelemetryEvent]) -> None:
         for ev in events:
+            room_map = self._live_room_statuses.setdefault(
+                ev.run_id,
+                {room.value: RoomStatus.IDLE for room in RoomId},
+            )
+            room_map[ev.room_id.value] = ev.status
+            if ev.error:
+                self._last_errors[ev.run_id] = ev.error
+            if self._on_event is not None:
+                self._on_event(ev)
             for queue in list(self._subscribers.get(ev.run_id, [])):
                 queue.put_nowait(ev)
 
@@ -356,6 +403,41 @@ class RunManager:
             await asyncio.wait_for(asyncio.shield(task), timeout=timeout)
         return await self.get_run_detail(run_id)
 
+    async def cancel_run(self, run_id: str, *, reason: str = "Cancelled by caller") -> None:
+        """Cancel an active background run cleanly and mark it FAILED to avoid orphan RUNNING."""
+        task = self._active_tasks.pop(run_id, None)
+        if task is not None and not task.done():
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+        existing = await self._get_run_summary(run_id)
+        now = datetime.now(UTC)
+        failed_summary = RunSummary(
+            run_id=run_id,
+            status=WorkflowStatus.FAILED,
+            user_request=existing.user_request if existing else "",
+            brief_hash=existing.brief_hash if existing else None,
+            total_cost_usd=existing.total_cost_usd if existing else 0.0,
+            created_at=existing.created_at if existing else now,
+            updated_at=now,
+        )
+        await self._upsert_run_summary(failed_summary)
+        cancel_ev = make_telemetry_event(
+            run_id=run_id,
+            event_type="workflow_status_changed",
+            room_id=RoomId.ORCHESTRATOR,
+            status=RoomStatus.FAILED,
+            message=reason,
+            error="CancelledOrTimedOut",
+        )
+        _append_events_jsonl(
+            self.artifact_storage,
+            run_id,
+            [cancel_ev],
+            on_events=self._broadcast_events,
+        )
+        self._notify_stream_pause(run_id)
+
     async def _sync_summary_from_checkpoint(self, run_id: str) -> RunSummary | None:
         snap = await self._graph.aget_state({"configurable": {"thread_id": run_id}})
         if not snap or not snap.values:
@@ -412,29 +494,40 @@ class RunManager:
 
         if not snap or not snap.values:
             assert summary is not None
+            live_rooms = self._live_room_statuses.get(run_id)
             return RunDetailResponse(
                 run_id=run_id,
                 status=summary.status,
-                room_statuses=compute_room_statuses([]),
+                room_statuses=dict(live_rooms) if live_rooms else compute_room_statuses([]),
                 total_cost_usd=summary.total_cost_usd,
                 created_at=summary.created_at,
                 updated_at=summary.updated_at,
             )
 
         state = WorkflowGraphState.model_validate(snap.values)
+        room_statuses = compute_room_statuses(state.telemetry_events)
+        live_rooms = self._live_room_statuses.get(run_id)
+        if live_rooms:
+            for r_key, r_val in live_rooms.items():
+                if r_val != RoomStatus.IDLE:
+                    room_statuses[r_key] = r_val
         all_artifacts: list[DepartmentArtifact] = [
             art for items in state.artifacts.values() for art in items
         ]
+        active_artifacts = [a for a in all_artifacts if a.is_latest]
+        artifact_history = [a for a in all_artifacts if not a.is_latest]
         total_in = sum(ev.input_tokens for ev in state.telemetry_events)
         total_out = sum(ev.output_tokens for ev in state.telemetry_events)
 
         return RunDetailResponse(
             run_id=run_id,
             status=state.workflow_status,
-            room_statuses=compute_room_statuses(state.telemetry_events),
+            room_statuses=room_statuses,
             event_brief=state.event_brief,
             routing_plan=state.routing_plan,
             artifacts=all_artifacts,
+            active_artifacts=active_artifacts,
+            artifact_history=artifact_history,
             review_reports=state.review_reports,
             escalation_request=state.pending_escalation,
             total_input_tokens=total_in,
@@ -489,7 +582,9 @@ class RunManager:
         detail = await self.get_run_detail(run_id)
 
         if approved and detail.status == WorkflowStatus.COMPLETED:
-            approved_arts = [a.model_dump(mode="json") for a in detail.artifacts if a.approved]
+            approved_arts = [
+                a.model_dump(mode="json") for a in detail.active_artifacts if a.approved
+            ]
             archive_rec = ResultArchiveRecord(
                 archive_id=f"arc_{uuid.uuid4().hex[:10]}",
                 run_id=run_id,

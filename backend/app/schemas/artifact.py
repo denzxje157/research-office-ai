@@ -25,6 +25,14 @@ class DepartmentArtifact(BaseModel):
     file_path: str = Field(..., min_length=1)
     mime_type: str = Field(..., min_length=1)
     version: int = Field(default=1, ge=1)
+    is_latest: bool = Field(
+        default=True,
+        description="True for active latest version; False when superseded by a retry version.",
+    )
+    superseded_by: str | None = Field(
+        default=None,
+        description="artifact_id of the newer version that replaced this artifact on retry.",
+    )
     brief_hash: str = Field(
         ...,
         min_length=64,

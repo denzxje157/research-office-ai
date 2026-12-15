@@ -115,7 +115,7 @@ def create_kehoach_vn_docx(output_path: Path) -> Path:
 
     # 3. Canonical EventBrief metadata table (deterministic fields)
     p_meta_hdr = doc.add_paragraph()
-    rmh = p_meta_hdr.add_run("THÔNG TIN CHUNG (ĐỒNG BỘ TỪ EVENTBRIEF)")
+    rmh = p_meta_hdr.add_run("THÔNG TIN CHUNG")
     rmh.bold = True
     rmh.font.color.rgb = RGBColor(0x00, 0x33, 0x66)
 

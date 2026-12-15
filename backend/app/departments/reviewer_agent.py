@@ -57,14 +57,41 @@ class ReviewerRunResult(BaseModel):
 def collect_latest_artifacts(
     artifacts_by_agent: dict[str, list[DepartmentArtifact]],
 ) -> list[DepartmentArtifact]:
-    """Return the latest version artifacts per department (ignoring superseded older versions)."""
+    """Return only active latest artifacts (is_latest=True) per department."""
     latest: list[DepartmentArtifact] = []
     for items in artifacts_by_agent.values():
         if not items:
             continue
-        max_ver = max(item.version for item in items)
-        latest.extend(item for item in items if item.version == max_ver)
+        active = [item for item in items if item.is_latest]
+        if active:
+            latest.extend(active)
+        else:
+            max_ver = max(item.version for item in items)
+            latest.extend(item for item in items if item.version == max_ver)
     return latest
+
+
+def collect_previously_passed_artifact_ids(
+    state: ResearchOfficeState,
+) -> set[str]:
+    """Identify artifact_ids that already passed both Tier 1 and Tier 2 in an earlier round."""
+    if not state.review_reports:
+        return set()
+
+    agent_by_artifact: dict[str, str] = {}
+    for agent_name, items in state.artifacts.items():
+        for item in items:
+            agent_by_artifact[item.artifact_id] = agent_name
+
+    passed_ids: set[str] = set()
+    for prev_report in state.review_reports:
+        failed_agents = {iss.target_agent.value for iss in prev_report.critical_issues}
+        skipped_t2 = set(prev_report.tier2_skipped_agents)
+        for art_id in prev_report.checked_artifacts:
+            owner = agent_by_artifact.get(art_id)
+            if owner is not None and owner not in failed_agents and owner not in skipped_t2:
+                passed_ids.add(art_id)
+    return passed_ids
 
 
 class ReviewerAgent:
@@ -125,13 +152,25 @@ class ReviewerAgent:
             }
 
         tier2_skipped_agents = sorted(tier1_failed_agents)
+        previously_passed_ids = collect_previously_passed_artifact_ids(state)
+        tier2_cached_agents = sorted(
+            {
+                a.producer_agent.value
+                for a in latest_artifacts
+                if a.producer_agent.value not in tier1_failed_agents
+                and a.artifact_id in previously_passed_ids
+            }
+        )
         tier2_candidates = [
-            a for a in latest_artifacts if a.producer_agent.value not in tier1_failed_agents
+            a
+            for a in latest_artifacts
+            if a.producer_agent.value not in tier1_failed_agents
+            and a.artifact_id not in previously_passed_ids
         ]
 
-        # --- TIER 2: LLM Structured Rubric Judge (per-agent short-circuit) ---
-        # Agents that failed Tier 1 skip Tier 2 individually; agents that passed Tier 1
-        # still undergo Tier 2 semantic review in the same round.
+        # --- TIER 2: LLM Structured Rubric Judge (per-agent short-circuit + round caching) ---
+        # Skip Tier 2 for agents that failed Tier 1 AND skip unchanged artifacts that already
+        # passed Tier 1 + Tier 2 in a previous round (saves tokens & latency on retry rounds).
         if state.experiment_config.enable_reviewer and tier2_candidates:
             artifact_summaries = [
                 {
@@ -197,7 +236,11 @@ class ReviewerAgent:
                     output_tokens=llm_res.output_tokens,
                     latency_ms=llm_res.latency_ms,
                     estimated_cost_usd=llm_res.cost_usd,
-                    metadata={"tier2_skipped_agents": tier2_skipped_agents},
+                    metadata={
+                        "tier2_skipped_agents": tier2_skipped_agents,
+                        "tier2_cached_agents": tier2_cached_agents,
+                        "queue_wait_ms": llm_res.queue_wait_ms,
+                    },
                 )
             )
 
@@ -255,6 +298,7 @@ class ReviewerAgent:
                     "critical_count": crit_count,
                     "minor_count": minor_count,
                     "tier2_skipped_agents": tier2_skipped_agents,
+                    "tier2_cached_agents": tier2_cached_agents,
                 },
             )
         )

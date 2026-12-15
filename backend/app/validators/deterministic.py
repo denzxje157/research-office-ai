@@ -17,10 +17,10 @@ from docx import Document
 from openpyxl import load_workbook
 
 from app.schemas.artifact import DepartmentArtifact
-from app.schemas.common import AgentId
+from app.schemas.common import AgentId, Language
 from app.schemas.event_brief import EventBrief
 from app.schemas.review import ReviewIssue, ReviewReport
-from app.tools.date_utils import dates_match, text_contains_date
+from app.tools.date_utils import dates_match, find_raw_iso_dates, text_contains_date
 from app.tools.document_builder import format_vnd
 from app.tools.finance_builder import (
     DATA_START_ROW,
@@ -30,6 +30,7 @@ from app.tools.finance_builder import (
 
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 _UNRESOLVED_TEMPLATE_RE = re.compile(r"\{\{.*?\}\}|\{%.*?%\}")
+_DOC_NUMBER_LINE_RE = re.compile(r"Số\s*:\s*([^\n]+)", flags=re.IGNORECASE)
 
 
 class _PosterHTMLParser(HTMLParser):
@@ -155,6 +156,49 @@ class DeterministicValidator:
                     ),
                 )
             )
+
+        # Rule 3C.1: Forbid underscore technical codes in Vietnamese document_number (Số: ...)
+        for match in _DOC_NUMBER_LINE_RE.finditer(full_text):
+            doc_num_val = match.group(1).strip()
+            if "_" in doc_num_val:
+                issues.append(
+                    _critical_issue(
+                        target_agent=AgentId.DOCUMENT,
+                        field="document_number",
+                        rule_code="TECHNICAL_CODE_FORBIDDEN",
+                        expected="Vietnamese administrative format without '_' (e.g. 01/KH-BTC)",
+                        actual=doc_num_val,
+                        message=(
+                            f"DOCX document_number '{doc_num_val}' contains forbidden "
+                            "underscore technical code."
+                        ),
+                        instruction=(
+                            "Format document_number as standard Vietnamese administrative "
+                            "numbering (e.g. '01/KH-BTC') without underscores."
+                        ),
+                    )
+                )
+
+        # Rule 3C.2: Forbid raw ISO YYYY-MM-DD dates on visible Vietnamese DOCX text / schedule
+        if brief.language == Language.VI:
+            raw_isos = sorted(set(find_raw_iso_dates(full_text)))
+            if raw_isos:
+                issues.append(
+                    _critical_issue(
+                        target_agent=AgentId.DOCUMENT,
+                        field="date_format",
+                        rule_code="RAW_ISO_DATE_IN_VI_DOC",
+                        expected="Vietnamese DD/MM/YYYY or 'ngày DD tháng MM năm YYYY'",
+                        actual=", ".join(raw_isos),
+                        message=(
+                            f"Vietnamese DOCX '{path.name}' contains raw ISO date(s): {raw_isos}."
+                        ),
+                        instruction=(
+                            "Format all visible dates in Vietnamese documents and schedule "
+                            "tables as DD/MM/YYYY."
+                        ),
+                    )
+                )
 
         required_checks: list[tuple[str, str | None, str]] = [
             ("event_name", brief.title, "BRIEF_MISMATCH"),
@@ -415,21 +459,27 @@ class DeterministicValidator:
             if budget_base > 0:
                 actual_ratio = round((subtotal / budget_base) * 100.0, 2)
                 if actual_ratio > rule.max_ratio_percent:
+                    max_allowed_vnd = round((rule.max_ratio_percent / 100.0) * budget_base)
+                    excess_vnd = max(0.0, round(subtotal - max_allowed_vnd))
                     issues.append(
                         _critical_issue(
                             target_agent=AgentId.FINANCE,
                             field=f"row_{row_idx}.ratio",
                             rule_code="EXCEEDS_RATIO_NORM",
-                            expected=f"<= {rule.max_ratio_percent:.1f}% ({rule.rule_id})",
-                            actual=f"{actual_ratio:.2f}%",
+                            expected=(
+                                f"<= {rule.max_ratio_percent:.1f}% "
+                                f"(<= {max_allowed_vnd:,.0f} VND, {rule.rule_id})"
+                            ),
+                            actual=f"{actual_ratio:.2f}% ({subtotal:,.0f} VND)",
                             message=(
                                 f"Row {row_idx} ('{item_name}') accounts for {actual_ratio:.2f}% "
-                                f"of budget, exceeding {rule.rule_id} cap "
-                                f"({rule.max_ratio_percent:.1f}%)."
+                                f"of budget ({subtotal:,.0f} VND), exceeding {rule.rule_id} cap "
+                                f"({rule.max_ratio_percent:.1f}% = {max_allowed_vnd:,.0f} VND)."
                             ),
                             instruction=(
-                                f"Adjust quantity/unit price on row {row_idx} so its share is "
-                                f"<= {rule.max_ratio_percent:.1f}% of the total budget."
+                                f"Reduce row {row_idx} ('{item_name}') subtotal by at least "
+                                f"{excess_vnd:,.0f} VND so it is <= {max_allowed_vnd:,.0f} VND "
+                                f"({rule.max_ratio_percent:.1f}% of budget); do NOT add new items."
                             ),
                         )
                     )
@@ -470,6 +520,7 @@ class DeterministicValidator:
 
         # 4. Verify independently calculated total <= EventBrief.budget_vnd
         if brief.budget_vnd is not None and computed_total > brief.budget_vnd:
+            over_vnd = round(computed_total - brief.budget_vnd)
             issues.append(
                 _critical_issue(
                     target_agent=AgentId.FINANCE,
@@ -479,11 +530,13 @@ class DeterministicValidator:
                     actual=f"{computed_total:,.0f} VND",
                     message=(
                         f"Computed total budget ({computed_total:,.0f} VND) exceeds "
-                        f"EventBrief.budget_vnd ({brief.budget_vnd:,.0f} VND)."
+                        f"EventBrief.budget_vnd ({brief.budget_vnd:,.0f} VND) by "
+                        f"{over_vnd:,.0f} VND."
                     ),
                     instruction=(
-                        f"Reduce line items by at least {computed_total - brief.budget_vnd:,.0f} "
-                        f"VND so total <= {brief.budget_vnd:,.0f} VND, or escalate to human."
+                        f"Reduce total budget by at least {over_vnd:,.0f} VND so total is "
+                        f"<= {brief.budget_vnd:,.0f} VND (current: {computed_total:,.0f} VND); "
+                        "lower existing unit prices or quantities and do NOT add new line items."
                     ),
                 )
             )
@@ -609,6 +662,27 @@ class DeterministicValidator:
                     )
                 )
 
+        # Rule 3C.1 (Poster): Forbid underscore technical codes in visible badge_label
+        badge_val = (
+            parsed_fields.get("badge_label") or str(parsed_meta.get("badge_label", ""))
+        ).strip()
+        if "_" in badge_val:
+            issues.append(
+                _critical_issue(
+                    target_agent=AgentId.DESIGN,
+                    field="badge_label",
+                    rule_code="TECHNICAL_CODE_FORBIDDEN",
+                    expected="Natural short badge text without underscores (e.g. HỘI THẢO 2026)",
+                    actual=badge_val,
+                    message=(
+                        f"Poster badge_label '{badge_val}' contains forbidden underscore code."
+                    ),
+                    instruction=(
+                        "Replace badge_label with natural Vietnamese/English text without '_'."
+                    ),
+                )
+            )
+
         return issues
 
     def validate_artifacts(
@@ -625,6 +699,25 @@ class DeterministicValidator:
 
         for artifact in artifacts:
             checked_ids.append(artifact.artifact_id)
+            # Rule 3C.3: Superseded artifacts must never enter an active review/approval batch
+            if not artifact.is_latest:
+                all_issues.append(
+                    _critical_issue(
+                        target_agent=artifact.producer_agent,
+                        field="artifact_version",
+                        rule_code="SUPERSEDED_ARTIFACT_IN_BATCH",
+                        expected="is_latest=True",
+                        actual=f"is_latest=False (superseded_by={artifact.superseded_by})",
+                        message=(
+                            f"Superseded artifact '{artifact.filename}' (v{artifact.version}) "
+                            "must not be included in the active approval batch."
+                        ),
+                        instruction=(
+                            "Filter to active artifacts (is_latest=True) before review/approval."
+                        ),
+                    )
+                )
+                continue
             kind = artifact.artifact_type.lower()
             if kind == "docx":
                 all_issues.extend(self.validate_docx(artifact.file_path, brief))

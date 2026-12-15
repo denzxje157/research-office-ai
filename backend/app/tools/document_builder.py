@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
+from datetime import date, timedelta
 from pathlib import Path
 
 from docx import Document
@@ -12,9 +14,15 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.common import Language
 from app.schemas.event_brief import EventBrief
-from app.tools.date_utils import format_event_date
+from app.tools.date_utils import (
+    format_event_date,
+    format_vietnamese_long_date,
+    normalize_date_to_iso,
+    replace_iso_dates_in_text,
+)
 
 TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "templates"
+_VN_DOC_NUM_RE = re.compile(r"^[0-9A-Za-z.\-]+/KH-[A-Za-z0-9\-]+$")
 
 
 class LibreOfficeNotFoundError(RuntimeError):
@@ -62,6 +70,64 @@ def format_vnd(amount: float | None, language: Language = Language.VI) -> str:
     return f"{rounded:,} VND"
 
 
+def normalize_vn_document_number(raw: str, language: Language = Language.VI) -> str:
+    """Enforce Vietnamese administrative document numbering (e.g. '.../KH-BTC'), forbidding '_'."""
+    cleaned = raw.strip()
+    if language != Language.VI:
+        return cleaned.replace("_", "-") if cleaned else "01/PLAN"
+    if cleaned and "_" not in cleaned and _VN_DOC_NUM_RE.match(cleaned):
+        return cleaned
+    digits = re.findall(r"\d+", cleaned)
+    seq = digits[-1].lstrip("0") or "01" if digits else "..."
+    if len(seq) == 1 and seq.isdigit():
+        seq = f"0{seq}"
+    return f"{seq}/KH-BTC"
+
+
+def normalize_issue_location(raw: str, organization_unit: str, language: Language) -> str:
+    """Ensure issue_location is a geographic locality (e.g. 'Đồng Nai'), not the org name."""
+    cleaned = raw.strip()
+    if language != Language.VI:
+        return cleaned or "Dong Nai"
+    lowered = cleaned.lower()
+    org_lower = organization_unit.lower()
+    if (
+        not cleaned
+        or lowered == org_lower
+        or "trường" in lowered
+        or "đại học" in lowered
+        or "university" in lowered
+    ):
+        return "Đồng Nai"
+    return cleaned
+
+
+def normalize_issue_date(
+    raw_issue_date: str | None,
+    event_date: str | None,
+    language: Language,
+    *,
+    lead_days: int = 10,
+) -> str:
+    """Ensure plan issue date precedes event_date (defaults to 10 days prior if on/after event)."""
+    issue_iso = normalize_date_to_iso(raw_issue_date)
+    event_iso = normalize_date_to_iso(event_date)
+
+    if event_iso is not None:
+        event_dt = date.fromisoformat(event_iso)
+        if issue_iso is None or date.fromisoformat(issue_iso) >= event_dt:
+            adjusted = (event_dt - timedelta(days=lead_days)).isoformat()
+            return (
+                format_vietnamese_long_date(adjusted)
+                if language == Language.VI
+                else adjusted
+            )
+
+    if language == Language.VI:
+        return format_vietnamese_long_date(raw_issue_date)
+    return (raw_issue_date or "").strip() or "TBD"
+
+
 def default_plan_template_path(language: Language) -> Path:
     """Resolve built-in synthetic Word plan template path for the given language."""
     if language == Language.EN:
@@ -87,6 +153,20 @@ def build_plan_docx(
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
     tbd_label = "Chưa xác định" if brief.language == Language.VI else "TBD"
+    clean_doc_num = normalize_vn_document_number(narrative.document_number, brief.language)
+    clean_issue_loc = normalize_issue_location(
+        narrative.issue_location, brief.organization_unit, brief.language
+    )
+    clean_issue_date = normalize_issue_date(
+        narrative.issue_date, brief.event_date, brief.language
+    )
+    clean_schedule = [
+        {
+            **row.model_dump(),
+            "timeline": replace_iso_dates_in_text(row.timeline, brief.language),
+        }
+        for row in narrative.schedule
+    ]
 
     # Canonical EventBrief facts are always injected directly and cannot be overridden by narrative.
     context = {
@@ -100,14 +180,26 @@ def build_plan_docx(
         ),
         "total_budget": format_vnd(brief.budget_vnd, brief.language),
         "brief_hash": brief.brief_hash,
-        "document_number": narrative.document_number,
-        "issue_location": narrative.issue_location,
-        "issue_date": narrative.issue_date,
-        "objectives": narrative.objectives or ["Đảm bảo tổ chức sự kiện đúng mục tiêu học thuật."],
-        "contents": narrative.contents or ["Triển khai các phiên báo cáo và thảo luận chuyên môn."],
-        "schedule": [row.model_dump() for row in narrative.schedule],
-        "budget_note": narrative.budget_note,
-        "implementation_notes": narrative.implementation_notes,
+        "document_number": clean_doc_num,
+        "issue_location": clean_issue_loc,
+        "issue_date": clean_issue_date,
+        "objectives": [
+            replace_iso_dates_in_text(x, brief.language)
+            for x in (
+                narrative.objectives or ["Đảm bảo tổ chức sự kiện đúng mục tiêu học thuật."]
+            )
+        ],
+        "contents": [
+            replace_iso_dates_in_text(x, brief.language)
+            for x in (
+                narrative.contents or ["Triển khai các phiên báo cáo và thảo luận chuyên môn."]
+            )
+        ],
+        "schedule": clean_schedule,
+        "budget_note": replace_iso_dates_in_text(narrative.budget_note, brief.language),
+        "implementation_notes": replace_iso_dates_in_text(
+            narrative.implementation_notes, brief.language
+        ),
     }
 
     tpl = DocxTemplate(str(tpl_path))

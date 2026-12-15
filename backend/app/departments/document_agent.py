@@ -77,9 +77,20 @@ class DocumentDepartmentAgent(BaseDepartmentAgent):
                 "content": (
                     "You are the Document Department of ResearchOffice AI. "
                     "Return ONLY a valid JSON object matching DocumentNarrative schema: "
-                    "{document_number, issue_location, issue_date, objectives, contents, "
-                    "schedule: [{stt, timeline, task, owner, deliverable}], "
+                    "{document_number (Vietnamese administrative format like '01/KH-NCKH', "
+                    "NEVER use underscores or codes like DOC_AI_2026), "
+                    "issue_location (province/city only, e.g. 'Đồng Nai', NEVER the university "
+                    "name), issue_date ('ngày DD tháng MM năm YYYY'), "
+                    "objectives (3-4 academic/event goals), "
+                    "contents (3-4 substantive event program sessions/activities), "
+                    "schedule: [{stt, timeline (DD/MM/YYYY or DD/MM - DD/MM/YYYY, NEVER ISO "
+                    "YYYY-MM-DD), task, owner, deliverable}], "
                     "budget_note, implementation_notes}. "
+                    "STRICT ANTI-PROMPT-BLEED RULE: objectives (Section I) and contents "
+                    "(Section II) MUST describe the academic/professional goals and program "
+                    "sessions of the event itself. NEVER copy meta-instructions given to AI "
+                    "(such as 'Lập trọn bộ kế hoạch', 'Lập bảng dự toán kinh phí', or "
+                    "'Thiết kế poster truyền thông') into objectives or contents. "
                     "Do NOT alter canonical EventBrief facts (date, time, location, budget)."
                 ),
             },
@@ -115,6 +126,7 @@ class DocumentDepartmentAgent(BaseDepartmentAgent):
                 latency_ms=llm_res.latency_ms,
                 estimated_cost_usd=llm_res.cost_usd,
                 retry_count=context.retry_attempt,
+                metadata={"queue_wait_ms": llm_res.queue_wait_ms},
             )
         )
 

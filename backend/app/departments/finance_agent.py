@@ -132,6 +132,7 @@ class FinanceDepartmentAgent(BaseDepartmentAgent):
                 latency_ms=llm_res.latency_ms,
                 estimated_cost_usd=llm_res.cost_usd,
                 retry_count=context.retry_attempt,
+                metadata={"queue_wait_ms": llm_res.queue_wait_ms},
             )
         )
 

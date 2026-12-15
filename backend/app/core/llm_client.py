@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 import re
 import time
 from collections.abc import Awaitable, Callable
@@ -12,6 +13,8 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.core.config import Settings
 from app.schemas.common import ModelRole
+
+logger = logging.getLogger(__name__)
 
 _LOCAL_MODEL_PREFIXES = ("ollama/", "ollama_chat/", "vllm/", "hosted_vllm/")
 _JSON_FENCE_RE = re.compile(r"^```(?:json)?\s*|\s*```$", flags=re.IGNORECASE)
@@ -48,6 +51,7 @@ class LLMCallResult(BaseModel):
     total_tokens: int = Field(ge=0)
     cost_usd: float = Field(ge=0.0)
     latency_ms: float = Field(ge=0.0)
+    queue_wait_ms: float = Field(default=0.0, ge=0.0)
     is_local_model: bool = False
 
 
@@ -183,6 +187,13 @@ def _extract_usage_tokens(response: Any) -> tuple[int, int, int]:
 
 def _is_retryable_llm_error(exc: Exception) -> bool:
     """Return True for HTTP 429 rate limits and transient network/service errors."""
+    non_retryable = (
+        litellm.BadRequestError,
+        litellm.UnsupportedParamsError,
+        litellm.AuthenticationError,
+    )
+    if isinstance(exc, non_retryable):
+        return False
     retryable_types = (
         litellm.RateLimitError,
         litellm.APIConnectionError,
@@ -206,10 +217,22 @@ class LiteLLMClient:
         *,
         acompletion_fn: AsyncCompletionFn | None = None,
         cost_calculator_fn: CostCalculatorFn | None = None,
+        on_error: Callable[[dict[str, Any]], None] | None = None,
     ) -> None:
         self.settings = settings
         self._acompletion = acompletion_fn or litellm.acompletion
         self._cost_calculator = cost_calculator_fn or _default_cost_calculator
+        self._on_error = on_error
+        self._ollama_semaphores: dict[int, asyncio.Semaphore] = {}
+
+    def _get_ollama_semaphore(self) -> asyncio.Semaphore:
+        """Return a per-event-loop Semaphore serializing local Ollama calls safely."""
+        loop_id = id(asyncio.get_running_loop())
+        sem = self._ollama_semaphores.get(loop_id)
+        if sem is None:
+            sem = asyncio.Semaphore(self.settings.ollama_max_concurrency)
+            self._ollama_semaphores[loop_id] = sem
+        return sem
 
     def create_budget_tracker(
         self,
@@ -251,7 +274,7 @@ class LiteLLMClient:
                 temperature if temperature is not None else self.settings.llm_temperature
             ),
             "seed": seed if seed is not None else self.settings.llm_seed,
-            "timeout": self.settings.llm_timeout_seconds,
+            "timeout": self.settings.llm_request_timeout_seconds,
         }
         if max_tokens is not None:
             call_kwargs["max_tokens"] = max_tokens
@@ -264,19 +287,56 @@ class LiteLLMClient:
 
         max_retries = self.settings.llm_max_rate_limit_retries
         base_delay = self.settings.llm_retry_base_delay_seconds
-        started_at = time.perf_counter()
+        use_ollama_sem = _is_ollama_model(requested_model)
         response: Any = None
+        queue_wait_ms = 0.0
+        latency_ms = 0.0
         for attempt in range(max_retries + 1):
             try:
-                response = await self._acompletion(**call_kwargs)
+                if use_ollama_sem:
+                    q_start = time.perf_counter()
+                    async with self._get_ollama_semaphore():
+                        queue_wait_ms += (time.perf_counter() - q_start) * 1000.0
+                        inf_start = time.perf_counter()
+                        response = await self._acompletion(**call_kwargs)
+                        latency_ms += (time.perf_counter() - inf_start) * 1000.0
+                else:
+                    inf_start = time.perf_counter()
+                    response = await self._acompletion(**call_kwargs)
+                    latency_ms += (time.perf_counter() - inf_start) * 1000.0
                 break
             except Exception as exc:
+                err_type = type(exc).__name__
+                err_snippet = str(exc)[:300]
+                logger.warning(
+                    "LLM call failed [run=%s role=%s model=%s attempt=%d/%d]: %s: %s",
+                    budget_tracker.run_id,
+                    role.value,
+                    requested_model,
+                    attempt + 1,
+                    max_retries + 1,
+                    err_type,
+                    err_snippet,
+                )
+                if self._on_error is not None:
+                    self._on_error(
+                        {
+                            "run_id": budget_tracker.run_id,
+                            "role": role.value,
+                            "model": requested_model,
+                            "attempt": attempt + 1,
+                            "max_attempts": max_retries + 1,
+                            "error_type": err_type,
+                            "error": err_snippet,
+                        }
+                    )
                 if not _is_retryable_llm_error(exc) or attempt >= max_retries:
                     raise
                 delay = base_delay * (2**attempt)
                 if delay > 0.0:
                     await asyncio.sleep(delay)
-        latency_ms = round((time.perf_counter() - started_at) * 1000.0, 3)
+        latency_ms = round(latency_ms, 3)
+        queue_wait_ms = round(queue_wait_ms, 3)
 
         input_tokens, output_tokens, total_tokens = _extract_usage_tokens(response)
         resolved_model = str(_extract_attr_or_key(response, "model") or requested_model)
@@ -298,6 +358,7 @@ class LiteLLMClient:
             total_tokens=total_tokens,
             cost_usd=cost_usd,
             latency_ms=latency_ms,
+            queue_wait_ms=queue_wait_ms,
             is_local_model=local_model,
         )
 
@@ -314,6 +375,7 @@ class LiteLLMClient:
         max_tokens: int | None = None,
         max_format_retries: int = 2,
         extra_kwargs: dict[str, Any] | None = None,
+        validation_context: dict[str, Any] | None = None,
     ) -> tuple[TModel, LLMCallResult]:
         """Call LLM and validate JSON into response_model with up to 2 self-correction retries."""
         conversation = [dict(m) for m in messages]
@@ -322,14 +384,16 @@ class LiteLLMClient:
         total_tok = 0
         total_cost = 0.0
         total_latency = 0.0
+        total_queue_wait = 0.0
         last_error: Exception | None = None
 
         resolved_model = self.resolve_model_for_role(role, model_override=model_override)
         merged_extra = dict(extra_kwargs or {})
         effective_response_format: Any | None = None
         if _is_ollama_model(resolved_model):
-            merged_extra.setdefault("think", False)
             effective_response_format = {"type": "json_object"}
+            if self.settings.ollama_disable_thinking and "qwen3" in resolved_model.lower():
+                merged_extra.setdefault("think", False)
 
         for attempt in range(max_format_retries + 1):
             result = await self.acomplete(
@@ -348,12 +412,13 @@ class LiteLLMClient:
             total_tok += result.total_tokens
             total_cost += result.cost_usd
             total_latency += result.latency_ms
+            total_queue_wait += result.queue_wait_ms
 
             no_think = _THINK_BLOCK_RE.sub("", result.content).strip()
             cleaned = _JSON_FENCE_RE.sub("", no_think).strip()
             try:
                 parsed_raw = json.loads(cleaned)
-                validated = response_model.model_validate(parsed_raw)
+                validated = response_model.model_validate(parsed_raw, context=validation_context)
                 aggregated = LLMCallResult(
                     content=result.content,
                     role=result.role,
@@ -364,6 +429,7 @@ class LiteLLMClient:
                     total_tokens=total_tok,
                     cost_usd=round(total_cost, 10),
                     latency_ms=round(total_latency, 3),
+                    queue_wait_ms=round(total_queue_wait, 3),
                     is_local_model=result.is_local_model,
                 )
                 return validated, aggregated

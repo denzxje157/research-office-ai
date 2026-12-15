@@ -16,7 +16,6 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import asyncio
 import os
 import sys
 import time
@@ -30,6 +29,7 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 from app.core.config import Settings  # noqa: E402
+from app.core.event_loop import run_async_main  # noqa: E402
 from app.core.llm_client import LiteLLMClient  # noqa: E402
 from app.departments import create_default_registry  # noqa: E402
 from app.schemas.common import WorkflowStatus  # noqa: E402
@@ -106,9 +106,27 @@ def run_dry_check() -> None:
         print(f"  - {role:<12}: {model} -> {status}")
 
 
-async def run_smoke(scenario: str, auto_approve: bool) -> None:
+def _is_using_ollama(settings: Settings) -> bool:
+    models = (
+        settings.orchestrator_model,
+        settings.fast_model,
+        settings.strong_model,
+        settings.vision_model,
+    )
+    return any(m.lower().startswith(("ollama/", "ollama_chat/")) for m in models)
+
+
+async def run_smoke(scenario: str, auto_approve: bool, timeout: float | None = None) -> None:
     _load_env_files()
     settings = Settings()
+    effective_timeout = (
+        timeout if timeout is not None else (600.0 if _is_using_ollama(settings) else 300.0)
+    )
+    def _print_live_event(ev: TelemetryEvent) -> None:
+        tag = f"[{ev.room_id.value}:{ev.status.value}]"
+        extra = f" (ERR: {ev.error})" if ev.error else ""
+        print(f"  {tag:<26} {ev.message}{extra}", flush=True)
+
     llm_client = LiteLLMClient(settings)
     storage = ArtifactStorage()
     repo = TemplateRepository(database_url=settings.database_url, allow_fallback=True)
@@ -120,17 +138,47 @@ async def run_smoke(scenario: str, auto_approve: bool) -> None:
         template_repo=repo,
         use_postgres_checkpointer=False,
         allow_db_fallback=True,
+        on_event=_print_live_event,
     )
     await manager.startup()
     try:
         prompt = SCENARIOS[scenario]
         print(f"=== ResearchOffice AI Live LLM Smoke Test ({scenario}) ===")
+        print(f"Timeout           : {effective_timeout:.1f}s")
         t0 = time.perf_counter()
         summary = await manager.start_run(user_request=prompt)
-        detail = await manager.wait_for_run(summary.run_id, timeout=300.0)
-        wall_sec = time.perf_counter() - t0
+        jsonl_path = storage.base_dir / "runs" / summary.run_id / "events.jsonl"
+        print(f"Run ID            : {summary.run_id}")
+        print(f"Events JSONL      : {jsonl_path}")
 
-        jsonl_path = storage.base_dir / "runs" / detail.run_id / "events.jsonl"
+        try:
+            detail = await manager.wait_for_run(summary.run_id, timeout=effective_timeout)
+        except TimeoutError:
+            elapsed = time.perf_counter() - t0
+            print(f"\n[TIMEOUT] Run '{summary.run_id}' timed out after {elapsed:.1f}s.")
+            try:
+                partial = await manager.get_run_detail(summary.run_id)
+                print("Current 13-Room Statuses:")
+                for room_name, room_status in partial.room_statuses.items():
+                    print(f"  - {room_name:<18}: {room_status.value}")
+            except Exception:
+                pass
+            if jsonl_path.is_file():
+                lines = [
+                    ln for ln in jsonl_path.read_text(encoding="utf-8").splitlines() if ln.strip()
+                ]
+                if lines:
+                    print(f"Last Event        : {lines[-1]}")
+            last_err = manager.get_last_error(summary.run_id)
+            if last_err:
+                print(f"Last LLM Error    : {last_err}")
+            await manager.cancel_run(
+                summary.run_id,
+                reason=f"Smoke CLI timed out after {effective_timeout:.1f}s.",
+            )
+            sys.exit(1)
+
+        wall_sec = time.perf_counter() - t0
         resolved_by_room: dict[str, str] = {}
         if jsonl_path.is_file():
             for ln in jsonl_path.read_text(encoding="utf-8").splitlines():
@@ -169,9 +217,19 @@ async def run_smoke(scenario: str, auto_approve: bool) -> None:
                     f"{iss.error_signature}: {iss.message}"
                 )
 
-        print("\nGenerated Artifacts:")
-        for art in detail.artifacts:
-            print(f"  - [{art.artifact_type}] approved={art.approved} -> {art.file_path}")
+        print("\nActive Artifacts (is_latest=True):")
+        for art in detail.active_artifacts:
+            print(
+                f"  - [{art.artifact_type}] v{art.version} approved={art.approved} "
+                f"-> {art.file_path}"
+            )
+        if detail.artifact_history:
+            print(f"Superseded History ({len(detail.artifact_history)} older version(s)):")
+            for old in detail.artifact_history:
+                print(
+                    f"  - [{old.artifact_type}] v{old.version} "
+                    f"superseded_by={old.superseded_by} -> {old.filename}"
+                )
         print(f"Events JSONL      : {jsonl_path}")
 
         if auto_approve and detail.status == WorkflowStatus.AWAITING_FINAL_APPROVAL:
@@ -204,11 +262,17 @@ def main() -> None:
         action="store_true",
         help="Automatically approve at human_approval_gate if review passes.",
     )
+    parser.add_argument(
+        "--timeout",
+        type=float,
+        default=None,
+        help="Max wait seconds (defaults to 600s for local Ollama, 300s for cloud APIs).",
+    )
     args = parser.parse_args()
     if args.dry_check:
         run_dry_check()
         return
-    asyncio.run(run_smoke(args.scenario, args.auto_approve))
+    run_async_main(run_smoke(args.scenario, args.auto_approve, timeout=args.timeout))
 
 
 if __name__ == "__main__":

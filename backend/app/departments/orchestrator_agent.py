@@ -128,6 +128,7 @@ class OrchestratorAgent:
                 output_tokens=llm_res.output_tokens,
                 latency_ms=llm_res.latency_ms,
                 estimated_cost_usd=llm_res.cost_usd,
+                metadata={"queue_wait_ms": llm_res.queue_wait_ms},
             )
         )
 

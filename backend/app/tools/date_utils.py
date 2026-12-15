@@ -94,3 +94,39 @@ def text_contains_date(full_text: str, expected: str) -> bool:
     if exp_iso is not None:
         return exp_iso in extract_canonical_dates(full_text)
     return re.sub(r"\s+", " ", expected).strip() in re.sub(r"\s+", " ", full_text).strip()
+
+
+def format_vietnamese_long_date(raw: str | None) -> str:
+    """Format ISO or DD/MM/YYYY into 'ngày DD tháng MM năm YYYY' for VN administrative headers."""
+    if not raw or not raw.strip():
+        return "ngày ... tháng ... năm ..."
+    iso = normalize_date_to_iso(raw)
+    if iso is not None:
+        year, month, day = iso.split("-")
+        return f"ngày {day} tháng {month} năm {year}"
+    return raw.strip()
+
+
+def replace_iso_dates_in_text(text: str, language: Language = Language.VI) -> str:
+    """Replace any embedded ISO YYYY-MM-DD dates in text with DD/MM/YYYY when language is VI."""
+    if language != Language.VI or not text:
+        return text
+
+    def _repl(match: re.Match[str]) -> str:
+        iso = _safe_iso(int(match.group(1)), int(match.group(2)), int(match.group(3)))
+        if iso is None:
+            return match.group(0)
+        y, m, d = iso.split("-")
+        return f"{d}/{m}/{y}"
+
+    return _ISO_DATE_RE.sub(_repl, text)
+
+
+def find_raw_iso_dates(text: str) -> list[str]:
+    """Return all raw ISO YYYY-MM-DD date strings found in visible text."""
+    results: list[str] = []
+    for match in _ISO_DATE_RE.finditer(text):
+        iso = _safe_iso(int(match.group(1)), int(match.group(2)), int(match.group(3)))
+        if iso is not None:
+            results.append(match.group(0))
+    return results

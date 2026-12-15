@@ -69,6 +69,8 @@ class RunDetailResponse(BaseModel):
     event_brief: EventBrief | None = None
     routing_plan: RoutingPlan | None = None
     artifacts: list[DepartmentArtifact] = Field(default_factory=list)
+    active_artifacts: list[DepartmentArtifact] = Field(default_factory=list)
+    artifact_history: list[DepartmentArtifact] = Field(default_factory=list)
     review_reports: list[ReviewReport] = Field(default_factory=list)
     escalation_request: EscalationRequest | None = None
     total_input_tokens: int = Field(default=0, ge=0)

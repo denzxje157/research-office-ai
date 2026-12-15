@@ -22,6 +22,7 @@ from app.departments.base import (
 )
 from app.departments.orchestrator_agent import OrchestratorAgent
 from app.departments.reviewer_agent import ReviewerAgent, collect_latest_artifacts
+from app.graph.checkpoint_serializer import build_checkpoint_serializer
 from app.graph.convergence import ConvergenceGuard, _default_escalation_options
 from app.schemas.artifact import DepartmentArtifact
 from app.schemas.common import AgentId, RoomId, RoomStatus, WorkflowStatus
@@ -138,6 +139,14 @@ def build_research_office_graph(
 
     async def orchestrator_node(state: WorkflowGraphState) -> dict[str, Any]:
         tracker = _get_tracker(state)
+        start_ev = make_telemetry_event(
+            run_id=state.run_id,
+            event_type="room_status_changed",
+            room_id=RoomId.ORCHESTRATOR,
+            status=RoomStatus.RUNNING,
+            message="Đang phân tích yêu cầu và trích xuất EventBrief...",
+        )
+        _emit(state.run_id, [start_ev])
         try:
             res = await orchestrator_agent.run(
                 user_request=state.user_request,
@@ -250,6 +259,15 @@ def build_research_office_graph(
             background_provider=deps.background_provider,
         )
 
+        start_ev = make_telemetry_event(
+            run_id=state.run_id,
+            event_type="room_status_changed",
+            room_id=RoomId.from_agent(agent_id),
+            status=RoomStatus.RUNNING,
+            message=f"Phòng {agent_id.value} bắt đầu xử lý (vòng {retry_attempt + 1})...",
+            retry_count=retry_attempt,
+        )
+        _emit(state.run_id, [start_ev])
         try:
             result = await plugin.run(state, ctx)
             _emit(state.run_id, result.telemetry_events)
@@ -323,6 +341,14 @@ def build_research_office_graph(
         round_index = len(state.review_reports) + 1
         budget_hit = False
 
+        start_ev = make_telemetry_event(
+            run_id=state.run_id,
+            event_type="room_status_changed",
+            room_id=RoomId.REVIEWER,
+            status=RoomStatus.REVIEWING,
+            message=f"Phòng Kiểm duyệt bắt đầu kiểm tra vòng {round_index}...",
+        )
+        _emit(state.run_id, [start_ev])
         try:
             rev_res = await reviewer_agent.run(
                 state=state,
@@ -617,11 +643,10 @@ def build_research_office_graph(
         for agent_name, items in state.artifacts.items():
             if not items:
                 continue
-            max_ver = max(item.version for item in items)
             approved_list = [
                 item.model_copy(update={"approved": True})
                 for item in items
-                if item.version == max_ver
+                if item.is_latest
             ]
             approved_map[agent_name] = approved_list
             approved_paths.extend(item.file_path for item in approved_list)
@@ -686,4 +711,6 @@ def build_research_office_graph(
     )
     builder.add_edge("human_approval_gate", END)
 
-    return builder.compile(checkpointer=checkpointer or MemorySaver())
+    return builder.compile(
+        checkpointer=checkpointer or MemorySaver(serde=build_checkpoint_serializer())
+    )

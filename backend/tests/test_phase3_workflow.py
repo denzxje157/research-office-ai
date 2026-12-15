@@ -15,6 +15,7 @@ from openpyxl import load_workbook
 from app.core.config import Settings
 from app.core.llm_client import LiteLLMClient
 from app.departments import create_default_registry
+from app.graph.checkpoint_serializer import build_checkpoint_serializer
 from app.graph.workflow import WorkflowDependencies, WorkflowGraphState, build_research_office_graph
 from app.schemas.common import AgentId, RoomId, RoomStatus, WorkflowStatus
 from app.schemas.escalation import HumanResolution
@@ -269,7 +270,9 @@ def _build_graph_and_client(
         artifact_storage=storage,
         template_repo=repo,
     )
-    graph = build_research_office_graph(deps, checkpointer=MemorySaver())
+    graph = build_research_office_graph(
+        deps, checkpointer=MemorySaver(serde=build_checkpoint_serializer())
+    )
     return graph, storage
 
 
